@@ -1,0 +1,17 @@
+@using ExamOnlineSystem.Models.ViewModels
+@model KyThiFormVM
+@{
+    ViewData["Title"] = "Tạo kỳ thi";
+}
+<h3 class="text-black-50 mb-3"><i class="bi bi-plus-circle"></i> Tạo kỳ thi</h3>
+<form asp-action="Create" method="post">
+    <partial name="_KyThiForm" model="Model" />
+    <div class="d-flex justify-content-end gap-2 mt-3">
+        <button type="submit" class="btn btn-primary"><i class="bi bi-check-circle"></i> Tạo kỳ thi</button>
+        <a asp-action="Index" class="btn btn-secondary"><i class="bi bi-x-circle"></i> Hủy</a>
+    </div>
+</form>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

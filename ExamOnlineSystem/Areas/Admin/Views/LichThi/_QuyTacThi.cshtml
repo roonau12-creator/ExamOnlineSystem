@@ -1,0 +1,56 @@
+@model LichThi
+@* Chấm điểm và quy tắc thi trên trang Chi tiết lịch thi (người xem được lịch, gồm giám thị, thấy được mật khẩu) *@
+<div class="card shadow-sm mb-4">
+    <div class="card-header bg-white"><h5 class="mb-0"><i class="bi bi-sliders"></i> Chấm điểm và quy tắc thi</h5></div>
+    <div class="card-body">
+        <div class="row g-3">
+            <div class="col-md-6">
+                <dl class="row mb-0">
+                    <dt class="col-sm-6">Điểm đạt</dt>
+                    <dd class="col-sm-6">@Model.DiemDat.ToString("0.##") / 10</dd>
+                    <dt class="col-sm-6">Số lượt được thi</dt>
+                    <dd class="col-sm-6">@(Model.SoLanThiToiDa == 1 ? "1" : $"{Model.SoLanThiToiDa} (lấy điểm cao nhất)")</dd>
+                    <dt class="col-sm-6">Trộn câu hỏi</dt>
+                    <dd class="col-sm-6">@(Model.TronCauHoi ? "Có" : "Không")</dd>
+                    <dt class="col-sm-6">Trộn đáp án</dt>
+                    <dd class="col-sm-6">@(Model.TronDapAn ? "Có" : "Không")</dd>
+                    <dt class="col-sm-6">Câu nhiều đáp án</dt>
+                    <dd class="col-sm-6 mb-0">@(Model.TinhDiemTungPhan ? "Tính điểm từng phần" : "Đúng hết mới có điểm")</dd>
+                </dl>
+            </div>
+            <div class="col-md-6">
+                <dl class="row mb-0">
+                    <dt class="col-sm-6">Rời tab</dt>
+                    <dd class="col-sm-6">
+                        @(!Model.KiemTraRoiTab ? "Không kiểm tra"
+                            : Model.SoLanCanhBaoRoiTab == 0 ? "Đình chỉ ngay"
+                            : $"Cảnh báo {Model.SoLanCanhBaoRoiTab} lần")
+                    </dd>
+                    <dt class="col-sm-6">Chặn sao chép</dt>
+                    <dd class="col-sm-6">@(Model.ChanSaoChep ? "Có" : "Không")</dd>
+                    <dt class="col-sm-6">Toàn màn hình</dt>
+                    <dd class="col-sm-6">@(Model.YeuCauToanManHinh ? "Yêu cầu" : "Không")</dd>
+                    <dt class="col-sm-6">Giám sát webcam</dt>
+                    <dd class="col-sm-6">@(Model.GiamSatWebcam ? $"Chụp ảnh mỗi {Model.PhutChupAnh} phút" : "Không")</dd>
+                    <dt class="col-sm-6">Mật khẩu vào thi</dt>
+                    <dd class="col-sm-6 mb-0">
+                        @if (Model.MatKhauThi == null)
+                        {
+                            <span>Không</span>
+                        }
+                        else
+                        {
+                            <code class="fs-6">@Model.MatKhauThi</code>
+                        }
+                    </dd>
+                </dl>
+            </div>
+        </div>
+        @if (Model.NoiQuy != null)
+        {
+            <hr />
+            <div class="fw-semibold mb-1">Nội quy</div>
+            <div class="small" style="white-space: pre-line">@Model.NoiQuy</div>
+        }
+    </div>
+</div>

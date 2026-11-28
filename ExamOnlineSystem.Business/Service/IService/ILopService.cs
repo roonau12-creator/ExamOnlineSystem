@@ -30,6 +30,10 @@ public interface ILopService
     // Số sinh viên của từng lớp: key = LopId
     Task<Dictionary<int, int>> CountSinhVienByLopAsync();
 
+    // Nhập danh sách lớp từ Excel: mã lớp đã có thì cập nhật tên + khoa, chưa có thì thêm mới.
+    // Lớp đổi khoa thì khoa của sinh viên trong lớp và tài khoản đăng nhập cũng đổi theo.
+    Task<(int Added, int Updated)> ImportLopAsync(IEnumerable<Lop> lops);
+
     // --- Phân sinh viên vào lớp ---
 
     // Sinh viên của lớp dưới dạng dòng chọn (kèm khoa), sắp theo mã sinh viên

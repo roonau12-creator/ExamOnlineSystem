@@ -31,12 +31,16 @@ public class CauHoiFormVM
     public string NoiDung { get; set; } = string.Empty;
 
     [Display(Name = "Loại câu hỏi")]
-    [Range(1, 2, ErrorMessage = "Vui lòng chọn loại câu hỏi")]
-    public int LoaiCauHoi { get; set; } = 1; // 1: Trắc nghiệm 2: Tự luận
+    [Range(1, 3, ErrorMessage = "Vui lòng chọn loại câu hỏi")]
+    public int LoaiCauHoi { get; set; } = 1; // 1: Trắc nghiệm 2: Tự luận 3: Đúng/Sai
 
     [Display(Name = "Mức độ")]
-    [Range(1, 4, ErrorMessage = "Vui lòng chọn mức độ")]
-    public int MucDo { get; set; } = 1; // 1: dễ 2: trung bình 3: khó 4: rất khó
+    [Range(1, int.MaxValue, ErrorMessage = "Vui lòng chọn mức độ")]
+    public int MucDo { get; set; } // Id của MucDoKho
+
+    // Chỉ dùng với câu Đúng/Sai: true = đáp án đúng là "Đúng", false = "Sai"
+    [Display(Name = "Đáp án đúng")]
+    public bool? DapAnDungSai { get; set; }
 
     [Display(Name = "Điểm mặc định")]
     [Range(0.01, 100, ErrorMessage = "Điểm mặc định phải lớn hơn 0 và không quá 100")]

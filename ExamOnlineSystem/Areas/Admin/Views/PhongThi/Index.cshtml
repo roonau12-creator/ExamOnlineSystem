@@ -1,0 +1,103 @@
+@using ExamOnlineSystem.Models.ViewModels
+@model PhongThi
+@{
+    ViewData["Title"] = "Phòng thi";
+    var phongs = ViewData["Phongs"] as List<PhongChonVM> ?? new();
+    var soLich = ViewData["SoLich"] as Dictionary<int, int> ?? new();
+}
+<h3 class="text-black-50 mb-3"><i class="bi bi-door-open"></i> Phòng thi</h3>
+
+<div class="row g-4">
+    <div class="col-lg-4">
+        <div class="card shadow-sm">
+            <div class="card-header bg-primary text-white">
+                <h5 class="mb-0">@(Model.Id == 0 ? "Thêm phòng" : "Sửa phòng")</h5>
+            </div>
+            <div class="card-body">
+                <form asp-action="Luu" method="post">
+                    <input type="hidden" asp-for="Id" />
+                    <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+                    <div class="mb-3">
+                        <label asp-for="MaPhong" class="form-label"></label>
+                        <input asp-for="MaPhong" class="form-control" placeholder="vd: A101" />
+                        <span asp-validation-for="MaPhong" class="text-danger"></span>
+                    </div>
+                    <div class="mb-3">
+                        <label asp-for="TenPhong" class="form-label"></label>
+                        <input asp-for="TenPhong" class="form-control" placeholder="vd: Phòng máy 101" />
+                        <span asp-validation-for="TenPhong" class="text-danger"></span>
+                    </div>
+                    <div class="mb-3">
+                        <label asp-for="DiaDiem" class="form-label"></label>
+                        <input asp-for="DiaDiem" class="form-control" placeholder="vd: Tầng 1, nhà A" />
+                        <span asp-validation-for="DiaDiem" class="text-danger"></span>
+                    </div>
+                    <div class="mb-3">
+                        <label asp-for="SucChua" class="form-label"></label>
+                        <input asp-for="SucChua" type="number" min="1" max="1000" class="form-control" />
+                        <span asp-validation-for="SucChua" class="text-danger"></span>
+                    </div>
+                    <div class="form-check mb-3">
+                        <input asp-for="DangSuDung" class="form-check-input" />
+                        <label asp-for="DangSuDung" class="form-check-label"></label>
+                    </div>
+                    <button type="submit" class="btn btn-primary"><i class="bi bi-check-circle"></i> Lưu</button>
+                    @if (Model.Id != 0)
+                    {
+                        <a asp-action="Index" class="btn btn-secondary">Hủy</a>
+                    }
+                </form>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-8">
+        <div class="table-responsive">
+            <table class="table table-bordered table-hover align-middle">
+                <thead>
+                    <tr>
+                        <th class="bg-primary text-white-50">Mã phòng</th>
+                        <th class="bg-primary text-white-50">Tên phòng</th>
+                        <th class="bg-primary text-white-50">Địa điểm</th>
+                        <th class="bg-primary text-white-50 text-center">Sức chứa</th>
+                        <th class="bg-primary text-white-50 text-center">Lịch thi</th>
+                        <th class="bg-primary text-white-50 text-center">Trạng thái</th>
+                        <th class="bg-primary text-white-50"></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (phongs.Count == 0)
+                    {
+                        <tr><td colspan="7" class="text-center text-muted py-4">Chưa có phòng thi nào.</td></tr>
+                    }
+                    @foreach (var p in phongs)
+                    {
+                        <tr>
+                            <td class="fw-semibold">@p.MaPhong</td>
+                            <td>@p.TenPhong</td>
+                            <td>@(p.DiaDiem ?? "—")</td>
+                            <td class="text-center">@p.SucChua</td>
+                            <td class="text-center">@soLich.GetValueOrDefault(p.Id)</td>
+                            <td class="text-center">
+                                <span class="badge text-bg-@(p.DangSuDung ? "success" : "secondary")">@(p.DangSuDung ? "Đang dùng" : "Ngừng dùng")</span>
+                            </td>
+                            <td class="text-center text-nowrap">
+                                <a asp-action="Index" asp-route-id="@p.Id" class="btn btn-sm btn-outline-primary" title="Sửa"><i class="bi bi-pencil-square"></i></a>
+                                @if (!soLich.ContainsKey(p.Id))
+                                {
+                                    <form asp-action="Xoa" asp-route-id="@p.Id" method="post" class="d-inline"
+                                          onsubmit="return confirm('Xóa phòng này?')">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger" title="Xóa"><i class="bi bi-trash3"></i></button>
+                                    </form>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

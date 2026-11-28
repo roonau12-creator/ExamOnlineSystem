@@ -143,6 +143,39 @@ public class LopHocPhanService : ILopHocPhanService
         return await _context.LopHocPhanSinhViens.CountAsync(x => x.LopHocPhanId == lopHocPhanId);
     }
 
+    public async Task<(int Added, int Updated)> ImportLopHocPhanAsync(List<LopHocPhanImportRow> rows)
+    {
+        var daCo = (await _context.LopHocPhans.ToListAsync())
+            .ToDictionary(l => l.MaLopHocPhan.Trim(), StringComparer.OrdinalIgnoreCase);
+        var added = 0;
+        var updated = 0;
+
+        foreach (var row in rows)
+        {
+            if (daCo.TryGetValue(row.MaLopHocPhan, out var lop))
+            {
+                updated++;
+            }
+            else
+            {
+                lop = new LopHocPhan { MaLopHocPhan = row.MaLopHocPhan, NgayTao = DateTime.UtcNow };
+                _context.LopHocPhans.Add(lop);
+                added++;
+            }
+
+            lop.TenLopHocPhan = row.TenLopHocPhan;
+            lop.HocPhanId = row.HocPhanId;
+            lop.NamHocId = row.NamHocId;
+            lop.HocKy = row.HocKy;
+            // Ô để trống: giữ giá trị đang có (lớp mới thì là giá trị mặc định của model)
+            lop.SiSoToiDa = row.SiSoToiDa ?? lop.SiSoToiDa;
+            lop.GhiChu = row.GhiChu ?? lop.GhiChu;
+        }
+
+        await _context.SaveChangesAsync();
+        return (added, updated);
+    }
+
     // ===== Phân công giảng viên =====
 
     public async Task<List<GiaoVienPhanCongVM>> GetGiaoVienTrongLopAsync(int lopHocPhanId)

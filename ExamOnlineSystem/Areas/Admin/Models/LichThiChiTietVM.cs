@@ -1,4 +1,5 @@
 using ExamOnlineSystem.Models;
+using ExamOnlineSystem.Models.ViewModels;
 
 namespace ExamOnlineSystem.Areas.Admin.Models;
 
@@ -10,7 +11,7 @@ public class LichThiChiTietVM
     public string TenMonHoc { get; set; } = string.Empty;
     public string TenGiaoVien { get; set; } = string.Empty;
 
-    // Sắp diễn ra / Đang diễn ra / Đã kết thúc
+    // Nháp / Đã hủy / Sắp diễn ra / Đang diễn ra / Đã kết thúc
     public string TrangThai { get; set; } = string.Empty;
 
     // Sắp diễn ra: số phút đến lúc bắt đầu; Đang diễn ra: số phút đến lúc kết thúc
@@ -19,6 +20,22 @@ public class LichThiChiTietVM
     // Quyền thao tác của người đang xem
     public bool SuaDuoc { get; set; }
     public bool XoaDuoc { get; set; }
+    public bool CongBoDuoc { get; set; }
+    public bool VeNhapDuoc { get; set; }
+    public bool HuyDuoc { get; set; }
+    public bool KhoiPhucDuoc { get; set; }
+    public bool ChiaPhongDuoc { get; set; }
+
+    public bool PhanCongGiamKhaoDuoc { get; set; }
+    public List<GiamThiVM> GiamKhaos { get; set; } = new();
+    public List<GiamThiVM> UngVienGiamKhaos { get; set; } = new();
+
+    public List<PhongThi> Phongs { get; set; } = new();
+    public List<SinhVienBiLoai> BiLoais { get; set; } = new();
+
+    public List<GiamThiVM> GiamThis { get; set; } = new();
+    // Chỉ có dữ liệu khi người xem được phân công giám thị cho lịch này
+    public List<GiamThiVM> UngVienGiamThis { get; set; } = new();
 
     public List<LopDuThiVM> Lops { get; set; } = new();
     public List<SinhVienDuThiVM> SinhViens { get; set; } = new();
@@ -37,6 +54,11 @@ public class LopDuThiVM
 
 public class SinhVienDuThiVM
 {
+    public int Id { get; set; } // SinhVienDuThiId
+    public int? SoBaoDanh { get; set; }
+    public int? PhongThiId { get; set; }
+    public string? MaPhong { get; set; }
+    public bool ThemThuCong { get; set; }
     public string MaSinhVien { get; set; } = string.Empty;
     public string HoTen { get; set; } = string.Empty;
     public DateOnly NgaySinh { get; set; }

@@ -1,6 +1,8 @@
 @using ExamOnlineSystem.Models.ViewModels
 @using ExamOnlineSystem.Utility
 @model CauHoiDeThiFormVM
+@inject ExamOnlineSystem.Business.Service.IService.IMucDoKhoService MucDoService
+@{ var mucDos = await MucDoService.LayDanhSachAsync(); }
 @{
     var de = (DeThi)ViewData["DeThi"]!;
     var dongGoc = (CauHoiDeThi)ViewData["DongGoc"]!;
@@ -36,7 +38,7 @@
                             {
                                 var laHienTai = c.Id == dongGoc.CauHoiId;
                                 <option value="@c.Id" data-diem="@c.DiemMacDinh" disabled="@(lyDo != null)" title="@c.NoiDung">
-                                    #@c.Id · @CauHoiLabel.TenLoaiCauHoi(c.LoaiCauHoi) · @CauHoiLabel.TenMucDo(c.MucDo) · @(c.DiemMacDinh)đ — @RutGon(c.NoiDung, 70)@(laHienTai ? " (câu hiện tại)" : lyDo != null ? $" ({lyDo})" : "")
+                                    #@c.Id · @CauHoiLabel.TenLoaiCauHoi(c.LoaiCauHoi) · @mucDos.Ten(c.MucDo) · @(c.DiemMacDinh)đ — @RutGon(c.NoiDung, 70)@(laHienTai ? " (câu hiện tại)" : lyDo != null ? $" ({lyDo})" : "")
                                 </option>
                             }
                         </select>

@@ -1,0 +1,67 @@
+@using ExamOnlineSystem.Models.ViewModels
+@model List<LichGiamSatVM>
+@{
+    ViewData["Title"] = "Giám sát thi";
+    var now = DateTime.UtcNow;
+    // Đang có người làm bài lên đầu, rồi đang mở, sắp mở, đã kết thúc
+    var ds = Model.OrderByDescending(l => l.SoDangLam > 0)
+        .ThenBy(l => now > l.ThoiGianKetThuc ? 2 : now < l.ThoiGianBatDau ? 1 : 0)
+        .ThenBy(l => l.ThoiGianBatDau)
+        .ToList();
+}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h3 class="text-black-50 mb-0"><i class="bi bi-eye"></i> Giám sát thi</h3>
+    <a asp-action="Index" class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-clockwise"></i> Làm mới</a>
+</div>
+<p class="text-muted small">Lịch thi đang mở, mở trong 24 giờ tới, đóng trong 24 giờ qua, hoặc còn bài đang làm.</p>
+
+<div class="card shadow-sm">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Lịch thi</th>
+                    <th>Thời gian</th>
+                    <th>Trạng thái</th>
+                    <th class="text-center">Thí sinh</th>
+                    <th class="text-center">Đang làm</th>
+                    <th class="text-center">Mất kết nối</th>
+                    <th class="text-center">Sự kiện bất thường</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var l in ds)
+                {
+                    var (chu, mau) = now > l.ThoiGianKetThuc ? ("Đã kết thúc", "secondary")
+                        : now < l.ThoiGianBatDau ? ("Sắp diễn ra", "info")
+                        : ("Đang diễn ra", "success");
+                    <tr>
+                        <td>
+                            <div class="fw-semibold">@l.TenLichThi</div>
+                            <div class="small text-muted">@l.TenMonHoc</div>
+                        </td>
+                        <td class="small text-nowrap">
+                            @l.ThoiGianBatDau.ToLocalTime().ToString("dd/MM/yyyy HH:mm")<br />
+                            đến @l.ThoiGianKetThuc.ToLocalTime().ToString("dd/MM/yyyy HH:mm")
+                        </td>
+                        <td><span class="badge text-bg-@mau">@chu</span></td>
+                        <td class="text-center">@l.SoThiSinh</td>
+                        <td class="text-center fw-bold">@l.SoDangLam</td>
+                        <td class="text-center @(l.SoMatKetNoi > 0 ? "text-danger fw-bold" : "text-muted")">@l.SoMatKetNoi</td>
+                        <td class="text-center @(l.SoBatThuong > 0 ? "fw-bold" : "text-muted")">@l.SoBatThuong</td>
+                        <td class="text-end">
+                            <a asp-action="Lich" asp-route-id="@l.LichThiId" class="btn btn-sm btn-primary text-nowrap">
+                                <i class="bi bi-eye"></i> Theo dõi
+                            </a>
+                        </td>
+                    </tr>
+                }
+                @if (ds.Count == 0)
+                {
+                    <tr><td colspan="8" class="text-center text-muted py-4">Hiện không có lịch thi nào cần giám sát.</td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

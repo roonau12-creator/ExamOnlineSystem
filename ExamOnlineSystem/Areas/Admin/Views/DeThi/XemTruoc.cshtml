@@ -5,7 +5,7 @@
     var de = Model.DeThi;
     ViewData["Title"] = "Xem trước đề " + de.MaDeThi;
     var duDieuKien = Model.VanDePhatHanh.Count == 0;
-    var coTracNghiem = Model.CauHois.Any(c => c.LoaiCauHoi == 1);
+    var coTracNghiem = Model.CauHois.Any(c => c.LoaiCauHoi != 2);
     var coTuLuan = Model.CauHois.Any(c => c.LoaiCauHoi == 2);
 }
 
@@ -106,7 +106,7 @@
                 Số câu: <strong>@Model.CauHois.Count</strong>
                 @if (coTracNghiem && coTuLuan)
                 {
-                    <span>(@Model.CauHois.Count(c => c.LoaiCauHoi == 1) trắc nghiệm, @Model.CauHois.Count(c => c.LoaiCauHoi == 2) tự luận)</span>
+                    <span>(@Model.CauHois.Count(c => c.LoaiCauHoi != 2) trắc nghiệm, @Model.CauHois.Count(c => c.LoaiCauHoi == 2) tự luận)</span>
                 }
             </div>
         </div>
@@ -125,14 +125,14 @@
                     <span class="text-muted small text-nowrap">(@c.Diem điểm@(nhieuDung ? " · chọn nhiều đáp án" : ""))</span>
                     <span class="ket-qua-cau ms-auto small fw-semibold"></span>
                 </div>
-                <div style="white-space: pre-line">@c.NoiDung</div>
+                <partial name="_NoiDungCauHoi" model="c.NoiDung" />
                 @if (c.CoHinhAnh)
                 {
                     <img src="@Url.Action("HinhAnh", "CauHoi", new { id = c.CauHoiId })" alt="Hình câu @c.ThuTu"
                          class="img-fluid img-thumbnail mt-2" style="max-height: 320px" />
                 }
 
-                @if (c.LoaiCauHoi == 1)
+                @if (c.LoaiCauHoi != 2)
                 {
                     <div class="mt-2">
                         @for (var i = 0; i < c.DapAns.Count; i++)
@@ -156,7 +156,7 @@
 
                 @if (!string.IsNullOrWhiteSpace(c.GiaiThich))
                 {
-                    <div class="giai-thich alert alert-info py-2 small mt-2 mb-0 d-none" style="white-space: pre-line"><strong>@(c.LoaiCauHoi == 1 ? "Giải thích" : "Gợi ý chấm"):</strong> @c.GiaiThich</div>
+                    <div class="giai-thich alert alert-info py-2 small mt-2 mb-0 d-none" style="white-space: pre-line"><strong>@(c.LoaiCauHoi != 2 ? "Giải thích" : "Gợi ý chấm"):</strong> @c.GiaiThich</div>
                 }
             </div>
         }

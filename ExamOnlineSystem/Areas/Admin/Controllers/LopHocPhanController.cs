@@ -1,3 +1,4 @@
+using ClosedXML.Excel;
 using ExamOnlineSystem.Business.Service.IService;
 using ExamOnlineSystem.Models;
 using ExamOnlineSystem.Models.ViewModels;
@@ -9,7 +10,7 @@ using Microsoft.AspNetCore.Mvc.Rendering;
 namespace ExamOnlineSystem.Areas.Admin.Controllers;
 
 [Area("Admin")]
-[Authorize(Roles = SD.Role_Admin + "," + SD.Role_Teacher)]
+[Authorize(Policy = Quyen.DanhMucQuanLy)]
 public class LopHocPhanController : Controller
 {
     private readonly ILopHocPhanService _lopHocPhanService;
@@ -250,6 +251,215 @@ public class LopHocPhanController : Controller
         GhiKetQua(await _lopHocPhanService.BoSinhVienAsync(lopHocPhanId, sinhVienIds ?? Array.Empty<int>()));
         return RedirectToAction(nameof(PhanCong), new { id = lopHocPhanId, tab = "sinhvien" });
     }
+
+    #region  NHẬP EXCEL
+
+    public IActionResult Import()
+    {
+        return View();
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [RequestSizeLimit(5 * 1024 * 1024)]
+    public async Task<IActionResult> Import(IFormFile? file)
+    {
+        if (file == null || file.Length == 0)
+        {
+            ModelState.AddModelError(string.Empty, "Vui lòng chọn file Excel");
+            return View();
+        }
+        if (!Path.GetExtension(file.FileName).Equals(".xlsx", StringComparison.OrdinalIgnoreCase))
+        {
+            ModelState.AddModelError(string.Empty, "Chỉ hỗ trợ file .xlsx");
+            return View();
+        }
+
+        var hocPhanTheoMa = (await _hocPhanService.GetAllHocPhanAsync())
+            .GroupBy(h => h.MaHocPhan.Trim(), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First().Id, StringComparer.OrdinalIgnoreCase);
+        var namHocTheoMa = (await _namHocService.GetAllNamHocAsync())
+            .GroupBy(n => ChuanHoaMaNamHoc(n.MaNamHoc))
+            .ToDictionary(g => g.Key, g => g.First().Id);
+        // Số sinh viên của các lớp đã có: không được hạ sĩ số tối đa xuống dưới số này
+        var soSinhVien = (await _lopHocPhanService.GetAllLopHocPhanAsync())
+            .GroupBy(l => l.MaLopHocPhan.Trim(), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First().SoSinhVien, StringComparer.OrdinalIgnoreCase);
+
+        var errors = new List<string>();
+        var rows = new List<LopHocPhanImportRow>();
+        var daCoTrongFile = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase); // mã -> dòng đầu tiên
+
+        try
+        {
+            using var stream = file.OpenReadStream();
+            using var workbook = new XLWorkbook(stream);
+            var sheet = workbook.Worksheets.First();
+            var lastRow = sheet.LastRowUsed()?.RowNumber() ?? 0;
+
+            for (var r = 2; r <= lastRow; r++)
+            {
+                string O(int c) => sheet.Cell(r, c).GetFormattedString().Trim();
+                var ma = O(1); var ten = O(2); var maHp = O(3); var maNam = O(4);
+                var kyText = O(5); var siSoText = O(6); var ghiChu = O(7);
+                if (new[] { ma, ten, maHp, maNam, kyText, siSoText, ghiChu }.All(x => x == ""))
+                {
+                    continue; // bỏ qua dòng trống
+                }
+
+                var loi = new List<string>();
+                if (ma == "") loi.Add("thiếu mã lớp học phần");
+                else if (ma.Length > 50) loi.Add("mã lớp học phần tối đa 50 ký tự");
+                else if (!daCoTrongFile.TryAdd(ma, r)) loi.Add($"mã lớp học phần \"{ma}\" trùng với dòng {daCoTrongFile[ma]}");
+
+                if (ten == "") loi.Add("thiếu tên lớp học phần");
+                else if (ten.Length > 200) loi.Add("tên lớp học phần tối đa 200 ký tự");
+
+                var hocPhanId = 0;
+                if (maHp == "") loi.Add("thiếu mã học phần");
+                else if (!hocPhanTheoMa.TryGetValue(maHp, out hocPhanId)) loi.Add($"không tìm thấy học phần có mã \"{maHp}\"");
+
+                var namHocId = 0;
+                if (maNam == "") loi.Add("thiếu năm học");
+                else if (!namHocTheoMa.TryGetValue(ChuanHoaMaNamHoc(maNam), out namHocId)) loi.Add($"không tìm thấy năm học \"{maNam}\"");
+
+                var hocKy = DocHocKy(kyText);
+                if (hocKy == null) loi.Add($"học kỳ \"{kyText}\" không hợp lệ (Học kỳ 1 / Học kỳ 2 / Học kỳ hè)");
+
+                int? siSo = null;
+                if (siSoText != "")
+                {
+                    if (!int.TryParse(siSoText, out var n) || n < 1 || n > 500)
+                        loi.Add($"sĩ số tối đa \"{siSoText}\" không hợp lệ (số nguyên từ 1 đến 500)");
+                    else if (soSinhVien.TryGetValue(ma, out var dangCo) && n < dangCo)
+                        loi.Add($"lớp đang có {dangCo} sinh viên nên sĩ số tối đa không được nhỏ hơn {dangCo}");
+                    else siSo = n;
+                }
+
+                if (ghiChu.Length > 500) loi.Add("ghi chú tối đa 500 ký tự");
+
+                if (loi.Count > 0)
+                {
+                    errors.AddRange(loi.Select(l => $"Dòng {r}: {l}"));
+                    continue;
+                }
+                rows.Add(new LopHocPhanImportRow(ma, ten, hocPhanId, namHocId, hocKy!.Value, siSo,
+                    ghiChu == "" ? null : ghiChu));
+            }
+        }
+        catch (Exception)
+        {
+            ModelState.AddModelError(string.Empty, "Không đọc được file Excel. Vui lòng kiểm tra lại định dạng file.");
+            return View();
+        }
+
+        if (errors.Count > 0)
+        {
+            ViewBag.Errors = errors;
+            return View();
+        }
+        if (rows.Count == 0)
+        {
+            ModelState.AddModelError(string.Empty, "File không có dữ liệu lớp học phần nào");
+            return View();
+        }
+
+        var (added, updated) = await _lopHocPhanService.ImportLopHocPhanAsync(rows);
+        TempData["success"] = $"Nhập Excel thành công: thêm mới {added}, cập nhật {updated} lớp học phần";
+        // Hiện tất cả năm học để thấy ngay các lớp vừa nhập (có thể không thuộc năm học hiện tại)
+        return RedirectToAction(nameof(Index), new { namHocId = 0 });
+    }
+
+    public async Task<IActionResult> DownloadTemplate()
+    {
+        var hocPhans = (await _hocPhanService.GetAllHocPhanAsync()).ToList();
+        var namHocs = (await _namHocService.GetAllNamHocAsync()).ToList();
+
+        using var workbook = new XLWorkbook();
+        var sheet = workbook.Worksheets.Add("LopHocPhan");
+        string[] tieuDe =
+        {
+            "Mã lớp học phần", "Tên lớp học phần", "Mã học phần", "Năm học", "Học kỳ", "Sĩ số tối đa", "Ghi chú"
+        };
+        for (var i = 0; i < tieuDe.Length; i++) sheet.Cell(1, i + 1).Value = tieuDe[i];
+        foreach (var c in new[] { 1, 3, 4 }) sheet.Column(c).Style.NumberFormat.Format = "@"; // giữ số 0 đầu
+
+        object[] mau =
+        {
+            "MAU-LHP01", "Lớp học phần mẫu (xóa dòng này trước khi nhập)", hocPhans.FirstOrDefault()?.MaHocPhan ?? "",
+            (namHocs.FirstOrDefault(n => n.LaNamHienTai) ?? namHocs.FirstOrDefault())?.MaNamHoc ?? "",
+            LopHocPhanLabel.TenHocKy(1), 60, ""
+        };
+        for (var i = 0; i < mau.Length; i++) sheet.Cell(2, i + 1).Value = XLCellValue.FromObject(mau[i]);
+        StyleHeader(sheet.Range(1, 1, 1, tieuDe.Length));
+
+        // Sheet tham khảo: học phần và năm học hiện có
+        var refHp = workbook.Worksheets.Add("DanhSachHocPhan");
+        refHp.Cell(1, 1).Value = "Mã học phần";
+        refHp.Cell(1, 2).Value = "Tên học phần";
+        refHp.Cell(1, 3).Value = "Môn học";
+        refHp.Column(1).Style.NumberFormat.Format = "@";
+        for (var i = 0; i < hocPhans.Count; i++)
+        {
+            refHp.Cell(i + 2, 1).Value = hocPhans[i].MaHocPhan;
+            refHp.Cell(i + 2, 2).Value = hocPhans[i].TenHocPhan;
+            refHp.Cell(i + 2, 3).Value = hocPhans[i].MonHoc?.TenMonHoc;
+        }
+        StyleHeader(refHp.Range(1, 1, 1, 3));
+        refHp.Columns().AdjustToContents();
+
+        var refNam = workbook.Worksheets.Add("DanhSachNamHoc");
+        refNam.Cell(1, 1).Value = "Năm học";
+        refNam.Cell(1, 2).Value = "Tên năm học";
+        refNam.Column(1).Style.NumberFormat.Format = "@";
+        for (var i = 0; i < namHocs.Count; i++)
+        {
+            refNam.Cell(i + 2, 1).Value = namHocs[i].MaNamHoc;
+            refNam.Cell(i + 2, 2).Value = namHocs[i].TenNamHoc;
+        }
+        StyleHeader(refNam.Range(1, 1, 1, 2));
+        refNam.Columns().AdjustToContents();
+
+        // Dropdown chọn sẵn ngay trong file mẫu
+        if (hocPhans.Count > 0)
+        {
+            sheet.Range("C2:C1000").CreateDataValidation().List(refHp.Range(2, 1, hocPhans.Count + 1, 1));
+        }
+        if (namHocs.Count > 0)
+        {
+            sheet.Range("D2:D1000").CreateDataValidation().List(refNam.Range(2, 1, namHocs.Count + 1, 1));
+        }
+        var dsHocKy = string.Join(",", LopHocPhanLabel.TatCaHocKy.Select(LopHocPhanLabel.TenHocKy));
+        sheet.Range("E2:E1000").CreateDataValidation().List($"\"{dsHocKy}\"");
+        sheet.Columns().AdjustToContents();
+
+        using var ms = new MemoryStream();
+        workbook.SaveAs(ms);
+        return File(ms.ToArray(),
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "MauNhapLopHocPhan.xlsx");
+    }
+
+    private static void StyleHeader(IXLRange header)
+    {
+        header.Style.Font.Bold = true;
+        header.Style.Fill.BackgroundColor = XLColor.LightBlue;
+    }
+
+    // "2025 – 2026" và "2025-2026" là cùng một năm học
+    private static string ChuanHoaMaNamHoc(string s) =>
+        string.Concat(s.Where(c => !char.IsWhiteSpace(c))).Replace('–', '-').ToLowerInvariant();
+
+    private static int? DocHocKy(string s) =>
+        string.Join(' ', s.Normalize().ToLowerInvariant().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)) switch
+        {
+            "1" or "học kỳ 1" or "học kì 1" or "hk1" => 1,
+            "2" or "học kỳ 2" or "học kì 2" or "hk2" => 2,
+            "3" or "học kỳ hè" or "học kì hè" or "hè" or "hk3" => 3,
+            _ => null
+        };
+
+    #endregion
 
     // Kết quả phân công -> toast (thành công/lỗi) + danh sách cảnh báo hiện trên trang sau redirect
     private void GhiKetQua(PhanCongResult kq)

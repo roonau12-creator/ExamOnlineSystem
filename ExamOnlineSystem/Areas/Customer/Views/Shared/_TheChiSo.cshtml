@@ -1,0 +1,15 @@
+@model TheChiSoVM
+@* Thẻ chỉ số: biểu tượng, tên, con số, ghi chú *@
+<div class="sp-card sp-hover h-100">
+    <div class="sp-stat">
+        <span class="sp-stat-icon sp-tone-@Model.Tone" aria-hidden="true"><i class="bi @Model.Icon"></i></span>
+        <div class="min-w-0">
+            <div class="sp-stat-label">@Model.Nhan</div>
+            <div class="sp-stat-value">@Model.GiaTri</div>
+            @if (!string.IsNullOrEmpty(Model.GhiChu))
+            {
+                <div class="sp-stat-note">@Model.GhiChu</div>
+            }
+        </div>
+    </div>
+</div>

@@ -1,0 +1,42 @@
+@model ChiTietLichModalVM
+@* Hộp thoại chi tiết lịch thi; student.js điền dữ liệu từ data-detail của nút bấm *@
+<div class="modal fade" id="@Model.Id" tabindex="-1" aria-labelledby="@(Model.Id)Title" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
+        <div class="modal-content" style="border-radius: var(--sp-radius)">
+            <div class="modal-header align-items-start">
+                <div class="min-w-0">
+                    <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                        <span class="sp-code small" data-f="ma"></span>
+                        <span data-f-class="lopTrangThai" class=""><span data-f="trangThai"></span></span>
+                    </div>
+                    <h2 class="modal-title fs-5 fw-semibold" id="@(Model.Id)Title" data-f="ten"></h2>
+                    <div class="small text-muted" data-f="mon"></div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-danger py-2 small d-none" data-f-show="lyDoHuy"><i class="bi bi-x-octagon me-1"></i>Lý do hủy: <span data-f="lyDoHuy"></span></div>
+                <div class="sp-info-grid mb-3">
+                    <div class="sp-info-tile"><div class="k"><i class="bi bi-calendar3"></i> Ngày thi</div><div class="v" data-f="ngay"></div></div>
+                    <div class="sp-info-tile"><div class="k"><i class="bi bi-clock"></i> Khung giờ</div><div class="v" data-f="gio"></div></div>
+                    <div class="sp-info-tile"><div class="k"><i class="bi bi-hourglass-split"></i> Thời gian làm bài</div><div class="v" data-f="thoiLuong"></div></div>
+                    <div class="sp-info-tile"><div class="k"><i class="bi bi-list-ol"></i> Số câu / điểm</div><div class="v" data-f="soCau"></div></div>
+                    <div class="sp-info-tile"><div class="k"><i class="bi bi-trophy"></i> Điểm đạt</div><div class="v" data-f="diemDat"></div></div>
+                    <div class="sp-info-tile"><div class="k"><i class="bi bi-arrow-repeat"></i> Lượt thi</div><div class="v" data-f="luot"></div></div>
+                </div>
+                <dl class="sp-dl">
+                    <dt>Đề thi</dt><dd data-f="de"></dd>
+                    <dt>Phòng thi</dt><dd data-f="phong"></dd>
+                    <dt>Số báo danh</dt><dd data-f="sbd"></dd>
+                    <dt>Giảng viên phụ trách</dt><dd data-f="giaoVien"></dd>
+                    <dt>Ghi chú</dt><dd data-f="ghiChu"></dd>
+                </dl>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Đóng</button>
+                <a class="btn btn-outline-primary" data-f-href="urlChiTiet" href="#"><i class="bi bi-info-circle me-1"></i>Xem trang chi tiết</a>
+                <a class="btn btn-primary d-none" data-f-show="vaoThi" data-f-href="urlVaoThi" href="#"><i class="bi bi-play-circle me-1"></i><span data-f="nhanVaoThi"></span></a>
+            </div>
+        </div>
+    </div>
+</div>

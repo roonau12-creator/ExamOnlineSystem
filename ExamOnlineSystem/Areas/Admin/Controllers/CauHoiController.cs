@@ -12,7 +12,7 @@ using Microsoft.AspNetCore.Mvc.Rendering;
 namespace ExamOnlineSystem.Areas.Admin.Controllers;
 
 [Area("Admin")]
-[Authorize(Roles = SD.Role_Admin + "," + SD.Role_Teacher)]
+[Authorize(Policy = Quyen.CauHoiXem)]
 public class CauHoiController : Controller
 {
     private const int SoDapAnMacDinh = 4;
@@ -21,10 +21,12 @@ public class CauHoiController : Controller
     private readonly IDanhMucCauHoiService _danhMucCauHoiService;
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly HinhAnhCauHoiStorage _hinhAnh;
+    private readonly IMucDoKhoService _mucDoService;
 
     public CauHoiController(ICauHoiService cauHoiService, IDanhMucCauHoiService danhMucCauHoiService,
-        UserManager<ApplicationUser> userManager, HinhAnhCauHoiStorage hinhAnh)
+        UserManager<ApplicationUser> userManager, HinhAnhCauHoiStorage hinhAnh, IMucDoKhoService mucDoService)
     {
+        _mucDoService = mucDoService;
         _cauHoiService = cauHoiService;
         _danhMucCauHoiService = danhMucCauHoiService;
         _userManager = userManager;
@@ -45,6 +47,7 @@ public class CauHoiController : Controller
     }
 
     // GET: /Admin/CauHoi
+    [Authorize(Policy = Quyen.CauHoiQuanLy)]
     public async Task<IActionResult> Index()
     {
         ViewData["DanhMucList"] = await _danhMucCauHoiService.GetDanhMucTreeAsync(); // bộ lọc danh mục (dạng cây)
@@ -84,9 +87,14 @@ public class CauHoiController : Controller
     }
 
     // GET: /Admin/CauHoi/Create?danhMucId=5 (danhMucId không bắt buộc: chọn sẵn danh mục)
+    [Authorize(Policy = Quyen.CauHoiQuanLy)]
     public async Task<IActionResult> Create(int? danhMucId)
     {
-        var vm = new CauHoiFormVM();
+        // Chọn sẵn mức dễ nhất
+        var vm = new CauHoiFormVM
+        {
+            MucDo = (await _mucDoService.LayDanhSachAsync()).TatCa.FirstOrDefault()?.Id ?? 0
+        };
         if (danhMucId != null)
         {
             var danhMuc = await _danhMucCauHoiService.GetDanhMucCauHoiByIdAsync(danhMucId.Value);
@@ -107,12 +115,15 @@ public class CauHoiController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
+    [Authorize(Policy = Quyen.CauHoiQuanLy)]
     public async Task<IActionResult> Create(CauHoiFormVM vm, bool themTiep = false)
     {
+        ChuanHoaNoiDung(vm);
         var danhMuc = await ValidateDanhMucAsync(vm);
         // Giảng viên: tài khoản giảng viên thì dùng chính họ, ngược lại (Admin) phải chọn
         var giaoVienId = await XacDinhGiaoVienAsync(vm.GiaoVienId);
-        var dapAns = ValidateDapAns(vm);
+        var dapAns = ValidateDapAns(vm, new List<DapAn>());
+        await ValidateMucDoAsync(vm);
         ValidateHinhAnh(vm);
 
         if (!ModelState.IsValid || giaoVienId == null)
@@ -145,6 +156,7 @@ public class CauHoiController : Controller
     }
 
     // GET: /Admin/CauHoi/Edit/5
+    [Authorize(Policy = Quyen.CauHoiQuanLy)]
     public async Task<IActionResult> Edit(int? id)
     {
         if (id == null)
@@ -185,7 +197,12 @@ public class CauHoiController : Controller
                 .Select(d => new DapAnInputVM { Id = d.Id, NoiDung = d.NoiDung, DapAnDung = d.DapAnDung })
                 .ToList()
         };
-        // Câu tự luận chưa có đáp án: chuẩn bị sẵn dòng trống phòng khi đổi sang trắc nghiệm
+        if (cauHoi.LoaiCauHoi == LoaiCauHoiMa.DungSai)
+        {
+            vm.DapAnDungSai = vm.DapAns.Any(d => d.DapAnDung && d.NoiDung == LoaiCauHoiMa.NoiDungDung);
+            vm.DapAns.Clear(); // đổi sang trắc nghiệm thì nhập đáp án mới
+        }
+        // Câu chưa có đáp án trắc nghiệm: chuẩn bị sẵn dòng trống phòng khi đổi sang trắc nghiệm
         while (vm.DapAns.Count < 2)
         {
             vm.DapAns.Add(new DapAnInputVM());
@@ -197,6 +214,7 @@ public class CauHoiController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
+    [Authorize(Policy = Quyen.CauHoiQuanLy)]
     public async Task<IActionResult> Edit(int id, CauHoiFormVM vm)
     {
         if (id != vm.Id)
@@ -220,8 +238,10 @@ public class CauHoiController : Controller
             return RedirectToAction("Details", new { id = cu.Id });
         }
 
+        ChuanHoaNoiDung(vm);
         var danhMuc = await ValidateDanhMucAsync(vm);
-        var dapAns = ValidateDapAns(vm);
+        var dapAns = ValidateDapAns(vm, await _cauHoiService.GetDapAnsAsync(id));
+        await ValidateMucDoAsync(vm);
         ValidateHinhAnh(vm);
 
         // Ảnh hiện tại lấy từ DB, không tin giá trị gửi lên từ form
@@ -260,10 +280,11 @@ public class CauHoiController : Controller
         return RedirectToAction("Index");
     }
 
-    #region  NHẬP EXCEL
+    #region  NHẬP EXCEL / WORD
 
     private const int SoCotDapAnToiDa = 10; // Đáp án A..J
 
+    [Authorize(Policy = Quyen.CauHoiQuanLy)]
     public async Task<IActionResult> Import()
     {
         await LoadGiaoVienChoImport(null);
@@ -273,18 +294,21 @@ public class CauHoiController : Controller
     [HttpPost]
     [ValidateAntiForgeryToken]
     [RequestSizeLimit(10 * 1024 * 1024)]
+    [Authorize(Policy = Quyen.CauHoiQuanLy)]
     public async Task<IActionResult> Import(IFormFile? file, int? giaoVienId)
     {
         // Giảng viên: tài khoản giảng viên thì dùng chính họ, ngược lại (Admin) phải chọn trên form
         var gvId = await XacDinhGiaoVienAsync(giaoVienId);
 
+        var duoi = Path.GetExtension(file?.FileName ?? "").ToLowerInvariant();
         if (file == null || file.Length == 0)
         {
-            ModelState.AddModelError(string.Empty, "Vui lòng chọn file Excel");
+            ModelState.AddModelError(string.Empty, "Vui lòng chọn file Excel hoặc Word");
         }
-        else if (!Path.GetExtension(file.FileName).Equals(".xlsx", StringComparison.OrdinalIgnoreCase))
+        else if (duoi != ".xlsx" && duoi != ".docx")
         {
-            ModelState.AddModelError(string.Empty, "Chỉ hỗ trợ file .xlsx");
+            ModelState.AddModelError(string.Empty,
+                "Chỉ hỗ trợ file .xlsx hoặc .docx (file .doc cần lưu lại thành .docx)");
         }
         if (!ModelState.IsValid || gvId == null)
         {
@@ -299,6 +323,7 @@ public class CauHoiController : Controller
                 n.ToTien.Select(t => t.TenDanhMuc).Append(n.DanhMuc.TenDanhMuc)))
             .ToDictionary(g => g.Key, g => g.First().DanhMuc.Id);
 
+        var mucDos = await _mucDoService.LayDanhSachAsync();
         var daCoTrongDb = await _cauHoiService.GetCauHoiKeysAsync();
         var daCoTrongFile = new Dictionary<string, int>(); // khóa -> dòng đầu tiên
         var errors = new List<string>();
@@ -308,18 +333,34 @@ public class CauHoiController : Controller
         try
         {
             using var stream = file!.OpenReadStream();
-            using var workbook = new XLWorkbook(stream);
-            var sheet = workbook.Worksheets.First();
-            var lastRow = sheet.LastRowUsed()?.RowNumber() ?? 0;
+            List<string[]> bang; // phần tử 0 là dòng tiêu đề
+            var dongKhongHoTro = new HashSet<int>(); // chỉ số dòng Word có hình ảnh/công thức
+            if (duoi == ".docx")
+            {
+                var cacBang = BangWordFile.DocCacBang(stream, "nội dung", giuXuongDong: true);
+                if (cacBang.Count != 1)
+                {
+                    ModelState.AddModelError(string.Empty, cacBang.Count == 0
+                        ? "File Word không có bảng dữ liệu. Hãy tải file mẫu và điền câu hỏi vào bảng."
+                        : $"File Word có {cacBang.Count} bảng câu hỏi. Hãy gộp tất cả câu hỏi vào một bảng.");
+                    await LoadGiaoVienChoImport(giaoVienId);
+                    return View();
+                }
+                (bang, dongKhongHoTro) = cacBang[0];
+            }
+            else
+            {
+                bang = DocBangCauHoiExcel(stream);
+            }
 
             // Xác định cột theo tiêu đề ở dòng 1; không nhận ra thì dùng thứ tự của file mẫu
             int colMon = 1, colDm = 2, colNd = 3, colLoai = 4, colMucDo = 5, colDiem = 6, colDung = 11, colGt = 12;
             var colDapAn = Enumerable.Range(7, 4).ToList(); // G..J = Đáp án A..D
-            var lastCol = sheet.Row(1).LastCellUsed()?.Address.ColumnNumber ?? 0;
+            var tieuDe = bang.FirstOrDefault() ?? Array.Empty<string>();
             var dapAnTheoTieuDe = new SortedDictionary<char, int>();
-            for (var c = 1; c <= lastCol; c++)
+            for (var c = 1; c <= tieuDe.Length; c++)
             {
-                var h = ChuanHoa(sheet.Cell(1, c).GetFormattedString());
+                var h = ChuanHoa(tieuDe[c - 1]);
                 var m = System.Text.RegularExpressions.Regex.Match(h, @"^đáp án ([a-j])$");
                 if (h.Contains("đáp án đúng")) colDung = c;
                 else if (m.Success) dapAnTheoTieuDe[char.ToUpperInvariant(m.Groups[1].Value[0])] = c;
@@ -336,14 +377,21 @@ public class CauHoiController : Controller
                 colDapAn = dapAnTheoTieuDe.Values.ToList();
             }
 
-            for (var r = 2; r <= lastRow; r++)
+            for (var r = 2; r <= bang.Count; r++)
             {
-                string O(int c) => sheet.Cell(r, c).GetFormattedString().Trim();
+                var dong = bang[r - 1];
+                string O(int c) => c <= dong.Length ? dong[c - 1].Trim() : "";
 
                 var maMon = O(colMon);
                 var dm = O(colDm);
                 var noiDung = O(colNd);
                 var dapAnText = colDapAn.Select(O).ToList();
+                if (dongKhongHoTro.Contains(r - 1))
+                {
+                    errors.Add($"Dòng {r}: có hình ảnh, công thức hoặc ký hiệu đặc biệt, chỉ nhập được chữ " +
+                               "(ảnh minh họa thêm sau ở trang Sửa câu hỏi)");
+                    continue;
+                }
                 if (maMon == "" && dm == "" && noiDung == "" && dapAnText.All(x => x == ""))
                 {
                     continue; // bỏ qua dòng trống
@@ -367,10 +415,13 @@ public class CauHoiController : Controller
                 if (noiDung == "") loi.Add("thiếu nội dung câu hỏi");
 
                 var loai = DocLoai(O(colLoai));
-                if (loai == null) loi.Add($"loại câu hỏi \"{O(colLoai)}\" không hợp lệ (Trắc nghiệm / Tự luận)");
+                if (loai == null) loi.Add($"loại câu hỏi \"{O(colLoai)}\" không hợp lệ (Trắc nghiệm / Đúng/Sai / Tự luận)");
 
-                var mucDo = DocMucDo(O(colMucDo));
-                if (mucDo == null) loi.Add($"mức độ \"{O(colMucDo)}\" không hợp lệ (Dễ / Trung bình / Khó / Rất khó)");
+                var mucDo = DocMucDo(O(colMucDo), mucDos);
+                if (mucDo == null)
+                {
+                    loi.Add($"mức độ \"{O(colMucDo)}\" không hợp lệ ({string.Join(" / ", mucDos.TatCa.Select(m => m.TenMucDo))})");
+                }
 
                 var diemText = O(colDiem);
                 double diem = 1; // để trống -> 1 điểm
@@ -380,12 +431,18 @@ public class CauHoiController : Controller
                     loi.Add($"điểm \"{diemText}\" không hợp lệ (số > 0 và ≤ 100)");
                 }
 
-                // Đáp án (chỉ câu trắc nghiệm)
+                // Đáp án: câu đúng/sai chỉ cần cột "Đáp án đúng", câu tự luận không có đáp án
                 var dapAns = new List<DapAn>();
-                if (loai == 1)
+                if (loai == LoaiCauHoiMa.DungSai)
+                {
+                    var dung = DocDungSai(O(colDung));
+                    if (dung == null) loi.Add($"cột đáp án đúng của câu đúng/sai phải ghi Đúng hoặc Sai (đang là \"{O(colDung)}\")");
+                    else dapAns = TaoDapAnDungSai(dung.Value, new List<DapAn>());
+                }
+                if (loai == LoaiCauHoiMa.TracNghiem)
                 {
                     var dungText = O(colDung).ToUpperInvariant();
-                    var chuDung = dungText.Split(new[] { ',', ';', ' ', '/' }, StringSplitOptions.RemoveEmptyEntries);
+                    var chuDung = dungText.Split(new[] { ',', ';', ' ', '/', '\n' }, StringSplitOptions.RemoveEmptyEntries);
                     var chiSoDung = new HashSet<int>();
                     foreach (var chu in chuDung)
                     {
@@ -440,7 +497,7 @@ public class CauHoiController : Controller
         }
         catch (Exception)
         {
-            ModelState.AddModelError(string.Empty, "Không đọc được file Excel. Vui lòng kiểm tra lại định dạng file.");
+            ModelState.AddModelError(string.Empty, "Không đọc được file. Vui lòng kiểm tra lại định dạng file.");
             await LoadGiaoVienChoImport(giaoVienId);
             return View();
         }
@@ -462,41 +519,76 @@ public class CauHoiController : Controller
         }
 
         var added = await _cauHoiService.ImportCauHoiAsync(rows, gvId.Value);
-        TempData["success"] = $"Nhập Excel thành công: thêm mới {added} câu hỏi" +
+        TempData["success"] = $"Nhập file thành công: thêm mới {added} câu hỏi" +
                               (soTrung > 0 ? $", bỏ qua {soTrung} câu đã có" : "");
         return RedirectToAction("Index");
     }
 
-    public async Task<IActionResult> DownloadTemplate()
+    // Đọc sheet đầu tiên thành bảng chữ: phần tử 0 là dòng 1 (tiêu đề), mỗi dòng là mảng giá trị theo cột
+    private static List<string[]> DocBangCauHoiExcel(Stream stream)
+    {
+        using var workbook = new XLWorkbook(stream);
+        var sheet = workbook.Worksheets.First();
+        var lastRow = sheet.LastRowUsed()?.RowNumber() ?? 0;
+        var lastCol = sheet.LastColumnUsed()?.ColumnNumber() ?? 0;
+        return Enumerable.Range(1, lastRow)
+            .Select(r => Enumerable.Range(1, lastCol).Select(c => sheet.Cell(r, c).GetFormattedString()).ToArray())
+            .ToList();
+    }
+
+    // format = "word" tải mẫu .docx, còn lại tải mẫu .xlsx
+    [Authorize(Policy = Quyen.CauHoiQuanLy)]
+    public async Task<IActionResult> DownloadTemplate(string? format)
     {
         var nodes = await _danhMucCauHoiService.GetDanhMucTreeAsync();
 
-        using var workbook = new XLWorkbook();
-        var sheet = workbook.Worksheets.Add("CauHoi");
         string[] tieuDe =
         {
             "Mã môn học", "Danh mục", "Nội dung câu hỏi", "Loại câu hỏi", "Mức độ", "Điểm",
             "Đáp án A", "Đáp án B", "Đáp án C", "Đáp án D", "Đáp án đúng", "Giải thích"
         };
+
+        // Dòng mẫu dùng danh mục đầu tiên có sẵn
+        var mau = nodes.FirstOrDefault();
+        var maMon = mau?.DanhMuc.MonHoc?.MaMonHoc ?? "";
+        var dm = mau == null ? "" : DuongDanMau(mau);
+        var tenMucDo = (await _mucDoService.LayDanhSachAsync()).TatCa.Select(m => m.TenMucDo).ToList();
+        string deNhat = tenMucDo.FirstOrDefault() ?? "", khoNhat = tenMucDo.LastOrDefault() ?? "";
+        var vuaPhai = tenMucDo.Count == 0 ? "" : tenMucDo[(tenMucDo.Count - 1) / 2];
+        object[][] dong =
+        {
+            new object[] { maMon, dm, "Câu hỏi trắc nghiệm mẫu (1 đáp án đúng)?", "Trắc nghiệm", deNhat, 1,
+                           "Phương án 1", "Phương án 2", "Phương án 3", "Phương án 4", "B", "Giải thích (không bắt buộc)" },
+            new object[] { maMon, dm, "Câu hỏi trắc nghiệm mẫu (nhiều đáp án đúng)?", "Trắc nghiệm", khoNhat, 1.5,
+                           "Phương án 1", "Phương án 2", "Phương án 3", "", "A,C", "" },
+            new object[] { maMon, dm, "Câu đúng/sai mẫu: phát biểu cần nhận định.", "Đúng/Sai", deNhat, 0.5,
+                           "", "", "", "", "Sai", "" },
+            new object[] { maMon, dm, "Câu hỏi tự luận mẫu: trình bày ...", "Tự luận", vuaPhai, 2,
+                           "", "", "", "", "", "Gợi ý chấm điểm" }
+        };
+
+        if (format == "word")
+        {
+            var bangMau = dong
+                .Select(d => d.Select(x => Convert.ToString(x, System.Globalization.CultureInfo.InvariantCulture) ?? "").ToArray())
+                .Prepend(tieuDe)
+                .ToList();
+            var thamKhao = nodes
+                .Select(n => new[] { n.DanhMuc.MonHoc?.MaMonHoc ?? "", DuongDanMau(n), n.DanhMuc.MonHoc?.TenMonHoc ?? "" })
+                .Prepend(new[] { "Mã môn học", "Danh mục", "Tên môn học" })
+                .ToList();
+            return File(CauHoiWordFile.TaoFileMau(bangMau, thamKhao),
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                "MauNhapCauHoi.docx");
+        }
+
+        using var workbook = new XLWorkbook();
+        var sheet = workbook.Worksheets.Add("CauHoi");
         for (var i = 0; i < tieuDe.Length; i++)
         {
             sheet.Cell(1, i + 1).Value = tieuDe[i];
         }
         sheet.Column(1).Style.NumberFormat.Format = "@";
-
-        // Dòng mẫu dùng danh mục đầu tiên có sẵn
-        var mau = nodes.FirstOrDefault();
-        var maMon = mau?.DanhMuc.MonHoc?.MaMonHoc ?? "";
-        var dm = mau == null ? "" : string.Join(" > ", mau.ToTien.Select(t => t.TenDanhMuc).Append(mau.DanhMuc.TenDanhMuc));
-        object[][] dong =
-        {
-            new object[] { maMon, dm, "Câu hỏi trắc nghiệm mẫu (1 đáp án đúng)?", "Trắc nghiệm", "Dễ", 1,
-                           "Phương án 1", "Phương án 2", "Phương án 3", "Phương án 4", "B", "Giải thích (không bắt buộc)" },
-            new object[] { maMon, dm, "Câu hỏi trắc nghiệm mẫu (nhiều đáp án đúng)?", "Trắc nghiệm", "Khó", 1.5,
-                           "Phương án 1", "Phương án 2", "Phương án 3", "", "A,C", "" },
-            new object[] { maMon, dm, "Câu hỏi tự luận mẫu: trình bày ...", "Tự luận", "Trung bình", 2,
-                           "", "", "", "", "", "Gợi ý chấm điểm" }
-        };
         for (var r = 0; r < dong.Length; r++)
         {
             for (var c = 0; c < dong[r].Length; c++)
@@ -506,8 +598,12 @@ public class CauHoiController : Controller
         }
 
         // Dropdown chọn sẵn cho Loại câu hỏi và Mức độ
-        sheet.Range("D2:D1000").CreateDataValidation().List("\"Trắc nghiệm,Tự luận\"");
-        sheet.Range("E2:E1000").CreateDataValidation().List("\"Dễ,Trung bình,Khó,Rất khó\"");
+        sheet.Range("D2:D1000").CreateDataValidation().List("\"Trắc nghiệm,Đúng/Sai,Tự luận\"");
+        var luaChonMucDo = string.Join(",", tenMucDo);
+        if (luaChonMucDo.Length is > 0 and <= 250) // Excel giới hạn 255 ký tự cho danh sách gõ thẳng
+        {
+            sheet.Range("E2:E1000").CreateDataValidation().List($"\"{luaChonMucDo}\"");
+        }
         StyleHeader(sheet.Range(1, 1, 1, tieuDe.Length));
         sheet.Columns().AdjustToContents();
         sheet.Column(3).Width = 50;
@@ -522,7 +618,7 @@ public class CauHoiController : Controller
         {
             var n = nodes[i];
             ref_.Cell(i + 2, 1).Value = n.DanhMuc.MonHoc?.MaMonHoc ?? "";
-            ref_.Cell(i + 2, 2).Value = string.Join(" > ", n.ToTien.Select(t => t.TenDanhMuc).Append(n.DanhMuc.TenDanhMuc));
+            ref_.Cell(i + 2, 2).Value = DuongDanMau(n);
             ref_.Cell(i + 2, 3).Value = n.DanhMuc.MonHoc?.TenMonHoc ?? "";
         }
         StyleHeader(ref_.Range(1, 1, 1, 3));
@@ -534,6 +630,10 @@ public class CauHoiController : Controller
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             "MauNhapCauHoi.xlsx");
     }
+
+    // Đường dẫn danh mục theo đúng dạng ghi trong file nhập
+    private static string DuongDanMau(DanhMucCauHoiNode n) =>
+        string.Join(" > ", n.ToTien.Select(t => t.TenDanhMuc).Append(n.DanhMuc.TenDanhMuc));
 
     private static void StyleHeader(IXLRange header)
     {
@@ -552,17 +652,30 @@ public class CauHoiController : Controller
     {
         "1" or "trắc nghiệm" or "tn" => 1,
         "2" or "tự luận" or "tl" => 2,
+        "3" or "đúng/sai" or "đúng sai" or "đúng - sai" or "đs" => 3,
         _ => null
     };
 
-    private static int? DocMucDo(string s) => ChuanHoa(s) switch
+    private static bool? DocDungSai(string s) => ChuanHoa(s) switch
     {
-        "1" or "dễ" => 1,
-        "2" or "trung bình" or "tb" => 2,
-        "3" or "khó" => 3,
-        "4" or "rất khó" => 4,
+        "đúng" or "đ" or "true" => true,
+        "sai" or "s" or "false" => false,
         _ => null
     };
+
+    // Ghi tên mức độ, hoặc số bậc tính từ dễ nhất (1, 2, 3...)
+    private static int? DocMucDo(string s, DanhSachMucDo mucDos)
+    {
+        var chuan = ChuanHoa(s);
+        var theoTen = mucDos.TatCa.FirstOrDefault(m => ChuanHoa(m.TenMucDo) == chuan);
+        if (theoTen != null)
+        {
+            return theoTen.Id;
+        }
+        return int.TryParse(chuan, out var bac) && bac >= 1 && bac <= mucDos.TatCa.Count
+            ? mucDos.TatCa[bac - 1].Id
+            : null;
+    }
 
     // Tài khoản không phải giảng viên (Admin) phải chọn giảng viên cho các câu hỏi được nhập
     private async Task LoadGiaoVienChoImport(int? giaoVienId)
@@ -589,6 +702,17 @@ public class CauHoiController : Controller
             ? $"Câu hỏi #{cauHoiId} đang nằm trong đề đã phát hành ({string.Join(", ", maDe)}) nên bị khóa chỉnh sửa. " +
               "Hãy hủy phát hành các đề này trước."
             : null;
+    }
+
+    // Nội dung từ trình soạn thảo: lọc HTML, và kiểm tra lại vì HTML rỗng (<p><br></p>) vẫn qua được [Required]
+    private void ChuanHoaNoiDung(CauHoiFormVM vm)
+    {
+        vm.NoiDung = NoiDungCauHoi.ChuanHoaLuu(vm.NoiDung);
+        ModelState.Remove(nameof(vm.NoiDung));
+        if (vm.NoiDung == "")
+        {
+            ModelState.AddModelError(nameof(vm.NoiDung), "Vui lòng nhập nội dung câu hỏi");
+        }
     }
 
     private void ValidateHinhAnh(CauHoiFormVM vm)
@@ -639,9 +763,17 @@ public class CauHoiController : Controller
     }
 
     // Kiểm tra đáp án và trả về danh sách sẽ lưu (bỏ các dòng để trống). Câu tự luận => không có đáp án.
-    private List<DapAn> ValidateDapAns(CauHoiFormVM vm)
+    private List<DapAn> ValidateDapAns(CauHoiFormVM vm, List<DapAn> hienCo)
     {
-        if (vm.LoaiCauHoi != 1)
+        if (vm.LoaiCauHoi == LoaiCauHoiMa.DungSai)
+        {
+            if (vm.DapAnDungSai == null)
+            {
+                ModelState.AddModelError(nameof(vm.DapAnDungSai), "Vui lòng chọn đáp án đúng là Đúng hay Sai");
+            }
+            return TaoDapAnDungSai(vm.DapAnDungSai == true, hienCo);
+        }
+        if (vm.LoaiCauHoi != LoaiCauHoiMa.TracNghiem)
         {
             return new List<DapAn>();
         }
@@ -671,6 +803,25 @@ public class CauHoiController : Controller
         return dapAns;
     }
 
+    // Hai đáp án cố định của câu Đúng/Sai; giữ Id đáp án cũ cùng nội dung (đề đã trộn đáp án lưu theo Id)
+    private static List<DapAn> TaoDapAnDungSai(bool dungLaDung, List<DapAn> hienCo) =>
+        new[] { (NoiDung: LoaiCauHoiMa.NoiDungDung, Dung: dungLaDung), (NoiDung: LoaiCauHoiMa.NoiDungSai, Dung: !dungLaDung) }
+            .Select(x => new DapAn
+            {
+                Id = hienCo.FirstOrDefault(d => d.NoiDung == x.NoiDung)?.Id ?? 0,
+                NoiDung = x.NoiDung,
+                DapAnDung = x.Dung
+            })
+            .ToList();
+
+    private async Task ValidateMucDoAsync(CauHoiFormVM vm)
+    {
+        if (vm.MucDo > 0 && await _mucDoService.GetByIdAsync(vm.MucDo) == null)
+        {
+            ModelState.AddModelError(nameof(vm.MucDo), "Mức độ không tồn tại");
+        }
+    }
+
     // Trả về Id giảng viên sẽ gắn với câu hỏi; null (kèm lỗi trong ModelState) nếu không xác định được
     private async Task<int?> XacDinhGiaoVienAsync(int? giaoVienIdChon)
     {
@@ -697,12 +848,10 @@ public class CauHoiController : Controller
     // Chuẩn bị dữ liệu để hiển thị (lại) form Thêm/Sửa
     private async Task ChuanBiHienLaiForm(CauHoiFormVM vm, DanhMucCauHoi? danhMuc)
     {
-        if (vm.LoaiCauHoi == 1)
+        // Luôn có sẵn dòng trống phòng khi đổi sang trắc nghiệm
+        while (vm.DapAns.Count < 2)
         {
-            while (vm.DapAns.Count < 2)
-            {
-                vm.DapAns.Add(new DapAnInputVM());
-            }
+            vm.DapAns.Add(new DapAnInputVM());
         }
         vm.MonHocId ??= danhMuc?.MonHocId;
         if (vm.Id > 0)
@@ -739,6 +888,7 @@ public class CauHoiController : Controller
 
     #region  CALL API
 
+    [Authorize(Policy = Quyen.CauHoiQuanLy)]
     public async Task<IActionResult> GetAllCauHoi()
     {
         var cauHois = await _cauHoiService.GetAllCauHoiAsync();
@@ -746,6 +896,7 @@ public class CauHoiController : Controller
         // Đường dẫn đầy đủ của danh mục (danh mục nhiều cấp), vd: "Ngôn ngữ SQL › Truy vấn nâng cao"
         var cay = (await _danhMucCauHoiService.GetDanhMucTreeAsync()).ToDictionary(n => n.DanhMuc.Id);
 
+        var mucDos = await _mucDoService.LayDanhSachAsync();
         var data = cauHois.Select(c => new
         {
             c.Id,
@@ -757,7 +908,9 @@ public class CauHoiController : Controller
             c.LoaiCauHoi,
             TenLoaiCauHoi = CauHoiLabel.TenLoaiCauHoi(c.LoaiCauHoi),
             c.MucDo,
-            TenMucDo = CauHoiLabel.TenMucDo(c.MucDo),
+            TenMucDo = mucDos.Ten(c.MucDo),
+            MauMucDo = mucDos.Mau(c.MucDo),
+            BacMucDo = mucDos.Bac(c.MucDo),
             c.DiemMacDinh,
             c.TenGiaoVien,
             c.SoDapAn,
@@ -768,6 +921,7 @@ public class CauHoiController : Controller
 
     [HttpDelete]
     [ValidateAntiForgeryToken] // token gửi qua header "RequestVerificationToken" từ cauhoi.js
+    [Authorize(Policy = Quyen.CauHoiQuanLy)]
     public async Task<IActionResult> DeleteCauHoi(int? id)
     {
         if (id == null || id == 0)

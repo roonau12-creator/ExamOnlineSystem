@@ -1,6 +1,8 @@
 @model ExamOnlineSystem.Models.ViewModels.SinhVienEditVM
+@using ExamOnlineSystem.Utility
 @{
     ViewData["Title"] = "Cập nhật sinh viên";
+    var laQuanTri = User.IsInRole(SD.Role_Admin);
 }
 <div class="row justify-content-center">
     <div class="col-lg-8 col-xl-7">
@@ -62,10 +64,26 @@
                         </div>
                     </div>
 
+                    @if (laQuanTri)
+                    {
+                        <h6 class="text-uppercase text-muted small fw-bold mb-3">Tài khoản đăng nhập</h6>
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-7">
+                                <label asp-for="MatKhauMoi" class="form-label"></label>
+                                <input asp-for="MatKhauMoi" class="form-control" autocomplete="new-password" />
+                                <div class="form-text">
+                                    Để trống nếu không đổi. Ít nhất 6 ký tự, có chữ số.
+                                    Đặt mật khẩu mới sẽ đăng xuất sinh viên khỏi các phiên đang đăng nhập.
+                                </div>
+                                <span asp-validation-for="MatKhauMoi" class="text-danger"></span>
+                            </div>
+                        </div>
+                    }
+
                     <div class="alert alert-info small py-2" role="alert">
                         <i class="bi bi-info-circle"></i>
                         Tài khoản đăng nhập được cập nhật theo: email mới sẽ là tên đăng nhập mới.
-                        Mật khẩu giữ nguyên.
+                        @(laQuanTri ? "" : "Mật khẩu giữ nguyên.")
                     </div>
 
                     <div class="d-flex justify-content-end gap-2">

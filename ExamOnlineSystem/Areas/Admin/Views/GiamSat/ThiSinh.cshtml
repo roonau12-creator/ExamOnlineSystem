@@ -1,0 +1,202 @@
+@using ExamOnlineSystem.Models
+@using ExamOnlineSystem.Models.ViewModels
+@using ExamOnlineSystem.Utility
+@model ThiSinhGiamSatVM
+@{
+    ViewData["Title"] = "Nhật ký thi · " + Model.HoTen;
+    var luot = Model.Luot;
+    DateTime Gio(DateTime t) => DateTime.SpecifyKind(t, DateTimeKind.Utc).ToLocalTime();
+    var (chu, mau) = Model.TrangThai switch
+    {
+        MaTrangThaiThi.DangLam => ("Đang làm bài", "success"),
+        MaTrangThaiThi.MatKetNoi => ("Mất kết nối", "danger"),
+        MaTrangThaiThi.DaNop => ("Đã nộp bài", "primary"),
+        MaTrangThaiThi.HetGio => ("Hết giờ", "dark"),
+        MaTrangThaiThi.DinhChi => ("Đình chỉ", "danger"),
+        _ => ("Chưa vào thi", "secondary")
+    };
+    var dangMo = luot != null && luot.TrangThai == 0 && Model.ConLaiGiay > 0;
+    var tenDayDu = $"{Model.HoTen} · {Model.MaSinhVien}";
+    var soBatThuong = Model.NhatKy.Count(n => QuyTacGiamSat.LaBatThuong(n.Loai));
+}
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+    <div>
+        <a asp-action="Lich" asp-route-id="@Model.LichThiId" class="small text-decoration-none"><i class="bi bi-arrow-left"></i> @Model.TenLichThi</a>
+        <h3 class="text-black-50 mb-0"><i class="bi bi-journal-text"></i> @Model.HoTen</h3>
+        <div class="small text-muted">
+            @Model.MaSinhVien
+            @if (Model.SoBaoDanh != null)
+            {
+                <span>· SBD @Model.SoBaoDanh.Value.ToString("000")</span>
+            }
+            @if (Model.MaPhong != null)
+            {
+                <span>· phòng @Model.MaPhong</span>
+            }
+        </div>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a asp-action="ThiSinh" asp-route-id="@Model.SinhVienDuThiId" asp-route-lanThiId="@luot?.Id" class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-clockwise"></i> Làm mới</a>
+        @if (dangMo)
+        {
+            <button type="button" class="btn btn-sm btn-warning gs-viec" data-viec="CanhBao"><i class="bi bi-chat-dots"></i> Nhắc nhở</button>
+            <button type="button" class="btn btn-sm btn-primary gs-viec" data-viec="CongGio"><i class="bi bi-clock"></i> Cộng giờ</button>
+            <button type="button" class="btn btn-sm btn-danger gs-viec" data-viec="DinhChi"><i class="bi bi-slash-circle"></i> Đình chỉ</button>
+        }
+        @if (Model.ChoThiTiepDuoc)
+        {
+            <button type="button" class="btn btn-sm btn-success gs-viec" data-viec="ChoThiTiep"><i class="bi bi-arrow-counterclockwise"></i> Cho thi tiếp</button>
+        }
+    </div>
+</div>
+
+@if (luot == null)
+{
+    <div class="alert alert-secondary">Thí sinh chưa vào thi nên chưa có nhật ký làm bài.</div>
+}
+else
+{
+    @if (Model.CacLuot.Count > 1)
+    {
+        <ul class="nav nav-pills mb-3">
+            @foreach (var l in Model.CacLuot)
+            {
+                <li class="nav-item">
+                    <a class="nav-link py-1 @(l.Id == luot.Id ? "active" : "")" asp-action="ThiSinh" asp-route-id="@Model.SinhVienDuThiId" asp-route-lanThiId="@l.Id">Lượt @l.LanThu</a>
+                </li>
+            }
+        </ul>
+    }
+
+    <div class="card shadow-sm mb-3">
+        <div class="card-body">
+            <div class="row g-3 small">
+                <div class="col-6 col-md-3"><div class="text-muted">Trạng thái</div><span class="badge text-bg-@mau" id="ttTrangThai">@chu</span></div>
+                <div class="col-6 col-md-3"><div class="text-muted">Đã trả lời</div><strong>@Model.SoDaLam/@Model.SoCau câu</strong></div>
+                <div class="col-6 col-md-3"><div class="text-muted">Bắt đầu</div><strong>@Gio(luot.ThoiGianBatDau).ToString("dd/MM HH:mm:ss")</strong></div>
+                <div class="col-6 col-md-3">
+                    @if (luot.ThoiGianNopBai != null)
+                    {
+                        <div class="text-muted">Đóng bài</div><strong>@Gio(luot.ThoiGianNopBai.Value).ToString("dd/MM HH:mm:ss")</strong>
+                    }
+                    else
+                    {
+                        <div class="text-muted">Còn lại (lúc tải trang)</div><strong>@(Model.ConLaiGiay is { } s ? TimeSpan.FromSeconds(s).ToString(@"hh\:mm\:ss") : "—")</strong>
+                    }
+                </div>
+                <div class="col-6 col-md-3"><div class="text-muted">Địa chỉ IP gần nhất</div>@(luot.IpGanNhat ?? "—")</div>
+                <div class="col-6 col-md-3"><div class="text-muted">Trình duyệt</div>@(luot.TrinhDuyet ?? "—")</div>
+                <div class="col-6 col-md-3"><div class="text-muted">Số lần rời tab</div>@luot.SoLanRoiTab · bất thường @soBatThuong</div>
+                <div class="col-6 col-md-3"><div class="text-muted">Giờ cộng thêm</div>@luot.PhutBuThem phút</div>
+            </div>
+            @if (luot.LyDoDinhChi != null)
+            {
+                <div class="alert alert-danger py-2 small mt-3 mb-0">Lý do đình chỉ: @luot.LyDoDinhChi</div>
+            }
+        </div>
+    </div>
+
+    @if (Model.CoCamera || Model.Anhs.Count > 0)
+    {
+        <div class="card shadow-sm mb-3">
+            <div class="card-header bg-white"><h5 class="mb-0"><i class="bi bi-camera-video"></i> Ảnh webcam (@Model.Anhs.Count)</h5></div>
+            <div class="card-body">
+                @if (Model.Anhs.Count == 0)
+                {
+                    <div class="text-muted small">Chưa có ảnh nào@(luot.TrangThaiCamera == TrangThaiCamera.KhongBat ? " (thí sinh chưa bật được camera)" : "").</div>
+                }
+                <div class="d-flex flex-wrap gap-2" style="max-height: 420px; overflow-y: auto">
+                    @foreach (var a in Model.Anhs)
+                    {
+                        var lyDo = a.LyDo switch { LyDoChupAnh.VaoThi => "vào thi", LyDoChupAnh.ViPham => "vi phạm", _ => "định kỳ" };
+                        <figure class="mb-0 text-center">
+                            <a asp-action="Anh" asp-route-id="@a.Id" target="_blank">
+                                <img src="@Url.Action("Anh", new { id = a.Id })" loading="lazy" width="160" class="rounded border @(a.LyDo == LyDoChupAnh.ViPham ? "border-danger border-2" : "")"
+                                     alt="Ảnh lúc @Gio(a.ThoiGian).ToString("HH:mm:ss")" />
+                            </a>
+                            <figcaption class="small text-muted">@Gio(a.ThoiGian).ToString("HH:mm:ss") · @lyDo</figcaption>
+                        </figure>
+                    }
+                </div>
+            </div>
+        </div>
+    }
+
+    <div class="card shadow-sm mb-3">
+        <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <h5 class="mb-0"><i class="bi bi-list-ol"></i> Lịch sử thao tác (@Model.NhatKy.Count)</h5>
+            <div class="form-check form-switch mb-0">
+                <input class="form-check-input" type="checkbox" id="chiBatThuong" />
+                <label class="form-check-label small" for="chiBatThuong">Chỉ sự kiện bất thường và xử lý</label>
+            </div>
+        </div>
+        <div class="table-responsive" style="max-height: 520px; overflow-y: auto">
+            <table class="table table-sm align-middle mb-0 small" id="bangNhatKy">
+                <thead class="table-light">
+                    <tr><th>Thời gian</th><th>Loại</th><th>Nội dung</th><th>IP / người thực hiện</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var n in Model.NhatKy)
+                    {
+                        var batThuong = QuyTacGiamSat.LaBatThuong(n.Loai);
+                        var xuLy = n.Loai >= LoaiNhatKy.CanhBao;
+                        <tr class="@(n.Loai == LoaiNhatKy.DinhChi ? "table-danger" : batThuong ? "table-warning" : xuLy ? "table-info" : "gs-thuong")">
+                            <td class="text-nowrap font-monospace">@Gio(n.ThoiGian).ToString("dd/MM HH:mm:ss")</td>
+                            <td class="text-nowrap">@QuyTacGiamSat.TenLoai(n.Loai)</td>
+                            <td>
+                                @n.MoTa
+                                @if (n.Loai == LoaiNhatKy.CanhBao)
+                                {
+                                    <div class="text-muted">@(n.DaXemLuc is { } xem ? $"Thí sinh đã xem lúc {Gio(xem):HH:mm:ss}" : "Thí sinh chưa xem")</div>
+                                }
+                            </td>
+                            <td class="text-muted">@(n.NguoiThucHien ?? n.IpAddress)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+<div class="card shadow-sm">
+    <div class="card-header bg-white"><h5 class="mb-0"><i class="bi bi-box-arrow-in-right"></i> Thời gian đăng nhập (20 lần gần nhất)</h5></div>
+    <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0 small" id="bangDangNhap">
+            <thead class="table-light"><tr><th>Đăng nhập lúc</th><th>Địa chỉ IP</th><th>Trình duyệt, thiết bị</th></tr></thead>
+            <tbody>
+                @foreach (var d in Model.DangNhaps)
+                {
+                    var t = PhanTichUserAgent.PhanTich(d.UserAgent);
+                    <tr>
+                        <td class="text-nowrap font-monospace">@Gio(d.ThoiGian).ToString("dd/MM/yyyy HH:mm:ss")</td>
+                        <td>@d.IpAddress</td>
+                        <td>@t.TrinhDuyet trên @t.HeDieuHanh, @t.ThietBi</td>
+                    </tr>
+                }
+                @if (Model.DangNhaps.Count == 0)
+                {
+                    <tr><td colspan="3" class="text-center text-muted py-3">Chưa ghi nhận lần đăng nhập nào.</td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<partial name="_ThaoTac" />
+
+@section Scripts {
+    <script src="~/js/giamsat-chung.js" asp-append-version="true"></script>
+    @if (luot != null)
+    {
+        <script>
+            $(".gs-viec").on("click", function () {
+                giamSat.mo($(this).data("viec"), @luot.Id, @Json.Serialize(tenDayDu), @Model.PhutDaKhoa);
+            });
+            giamSat.khiXong(function () { setTimeout(function () { location.reload(); }, 800); });
+            $("#chiBatThuong").on("change", function () {
+                $("#bangNhatKy .gs-thuong").toggleClass("d-none", this.checked);
+            });
+        </script>
+    }
+}

@@ -1,0 +1,94 @@
+@using ExamOnlineSystem.Models.ViewModels
+@using ExamOnlineSystem.Utility
+@model ThongKeOnlineVM
+@{
+    var cacThe = new[]
+    {
+        (Ten: "Đang online", Icon: "broadcast", Mau: "success", So: Model.TongOnline),
+        (Ten: "Sinh viên", Icon: "mortarboard", Mau: "primary", So: Model.SoSinhVien),
+        (Ten: "Giảng viên", Icon: "person-workspace", Mau: "info", So: Model.SoGiangVien),
+        (Ten: "Quản trị viên", Icon: "shield-lock", Mau: "warning", So: Model.SoQuanTri),
+        (Ten: "Khách chưa đăng nhập", Icon: "person", Mau: "secondary", So: Model.SoKhach)
+    };
+
+    // Khoảng thời gian tính tới lúc cập nhật
+    string CachDay(DateTime utc)
+    {
+        var khoang = Model.CapNhatLuc - utc;
+        return khoang.TotalMinutes < 1 ? "vừa xong" : $"{(int)khoang.TotalMinutes} phút trước";
+    }
+}
+
+<div class="row g-3 mb-3">
+    @foreach (var the in cacThe)
+    {
+        <div class="col-6 col-sm-4 col-xl">
+            <div class="card h-100 shadow-sm">
+                <div class="card-body py-3">
+                    <div class="d-flex justify-content-between align-items-start">
+                        <span class="text-muted small">@the.Ten</span>
+                        <i class="bi bi-@the.Icon text-@the.Mau"></i>
+                    </div>
+                    <div class="fs-3 fw-bold lh-1 mt-1">@the.So</div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+<div class="card shadow-sm">
+    <div class="card-body">
+        <div class="d-flex flex-wrap justify-content-between gap-2 mb-2">
+            <h5 class="card-title mb-0">Tài khoản đang online (@Model.SoThanhVien)</h5>
+            <span class="small text-muted">
+                Cập nhật lúc @Model.CapNhatLuc.ToLocalTime().ToString("HH:mm:ss dd/MM/yyyy")
+            </span>
+        </div>
+        @if (Model.SoChuaPhanQuyen > 0)
+        {
+            <p class="small text-warning-emphasis">
+                <i class="bi bi-exclamation-triangle"></i> Trong đó @Model.SoChuaPhanQuyen tài khoản chưa phân quyền.
+            </p>
+        }
+
+        @if (Model.NguoiDungs.Count == 0)
+        {
+            <p class="text-muted small mb-0">
+                <i class="bi bi-info-circle"></i> Chưa có tài khoản nào đang online.
+            </p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0">
+                    <thead class="table-light">
+                    <tr>
+                        <th>Họ tên</th>
+                        <th>Vai trò</th>
+                        <th>Trang đang xem</th>
+                        <th>Địa chỉ IP</th>
+                        <th>Online từ</th>
+                        <th>Hoạt động cuối</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    @foreach (var n in Model.NguoiDungs)
+                    {
+                        <tr>
+                            <td>
+                                <div class="fw-semibold">@n.HoTen</div>
+                                <div class="small text-muted">@n.Email</div>
+                            </td>
+                            <td class="text-nowrap">@VaiTroLabel.Ten(n.VaiTro)</td>
+                            <td style="word-break:break-all">@(n.Trang.Length == 0 ? "—" : n.Trang)</td>
+                            <td class="text-nowrap">@n.Ip</td>
+                            <td class="text-nowrap">@n.BatDau.ToLocalTime().ToString("HH:mm dd/MM")</td>
+                            <td class="text-nowrap">@CachDay(n.HoatDongCuoi)</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>

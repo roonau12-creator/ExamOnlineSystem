@@ -53,7 +53,8 @@ public class CauHoiDeThiInputVM
 public class CauHoiChonVaoDeVM
 {
     public int Id { get; set; }
-    public string NoiDung { get; set; } = string.Empty;
+    public string NoiDung { get; set; } = string.Empty; // chữ thuần
+    public string NoiDungGoc { get; set; } = string.Empty; // giá trị đã lưu (có thể là HTML), dùng khi hiển thị đủ định dạng
     public int MonHocId { get; set; }
     public int DanhMucCauHoiId { get; set; }
     public int LoaiCauHoi { get; set; }

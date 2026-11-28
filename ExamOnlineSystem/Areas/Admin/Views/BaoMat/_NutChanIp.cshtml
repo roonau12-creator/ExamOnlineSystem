@@ -1,0 +1,16 @@
+@using ExamOnlineSystem.Utility
+@model (string DiaChi, bool DaChan)
+
+@if (Model.DaChan)
+{
+    <span class="badge text-bg-danger">Đã chặn</span>
+}
+else if (ChuanHoaIp.LaMayChu(Model.DiaChi))
+{
+    <span class="small text-muted">Máy chủ</span>
+}
+else if (Model.DiaChi.Length > 0)
+{
+    <a asp-area="Admin" asp-controller="BaoMat" asp-action="IpBiChan" asp-route-ip="@Model.DiaChi"
+       class="btn btn-sm btn-outline-danger text-nowrap"><i class="bi bi-slash-circle"></i> Chặn</a>
+}

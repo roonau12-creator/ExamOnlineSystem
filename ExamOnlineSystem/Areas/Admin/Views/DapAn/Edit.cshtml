@@ -32,7 +32,7 @@
                         <a asp-controller="CauHoi" asp-action="Details" asp-route-id="@cauHoi.Id" class="text-reset">
                             <span class="text-muted">#@cauHoi.Id</span>
                         </a>
-                        <span style="white-space: pre-line">@cauHoi.NoiDung</span>
+                        <partial name="_NoiDungCauHoi" model="cauHoi.NoiDung" />
                     </div>
                 </div>
                 <div class="mb-3">

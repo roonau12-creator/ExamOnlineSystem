@@ -26,6 +26,6 @@ public class BaiLam
     // Nhận xét của giảng viên
     public string? NhanXet { get; set; }
 
-    // Ngày cập nhật (UTC -> timestamptz)
+    // Ngày cập nhật (UTC)
     public DateTime NgayCapNhat { get; set; } = DateTime.UtcNow;
 }

@@ -112,6 +112,55 @@ public class LopService : ILopService
             .ToDictionaryAsync(x => x.LopId, x => x.SoLuong);
     }
 
+    public async Task<(int Added, int Updated)> ImportLopAsync(IEnumerable<Lop> lops)
+    {
+        var existing = await _context.Lops.ToListAsync();
+        var lopDoiKhoa = new Dictionary<int, int>(); // LopId -> KhoaId mới
+        int added = 0, updated = 0;
+
+        foreach (var item in lops)
+        {
+            var ma = item.MaLop.Trim();
+            var lop = existing.FirstOrDefault(l => l.MaLop.Equals(ma, StringComparison.OrdinalIgnoreCase));
+            if (lop == null)
+            {
+                _context.Lops.Add(new Lop { MaLop = ma, TenLop = item.TenLop.Trim(), KhoaId = item.KhoaId });
+                added++;
+            }
+            else
+            {
+                if (lop.KhoaId != item.KhoaId)
+                {
+                    lopDoiKhoa[lop.Id] = item.KhoaId;
+                }
+                lop.TenLop = item.TenLop.Trim();
+                lop.KhoaId = item.KhoaId;
+                updated++;
+            }
+        }
+
+        if (lopDoiKhoa.Count > 0)
+        {
+            var lopIds = lopDoiKhoa.Keys.ToList();
+            var sinhViens = await _context.SinhViens.Where(s => lopIds.Contains(s.LopId)).ToListAsync();
+            var userIds = sinhViens.Select(s => s.ApplicationUserId).Where(id => !string.IsNullOrEmpty(id)).ToList();
+            var users = await _context.Users.Where(u => userIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id);
+
+            foreach (var sv in sinhViens)
+            {
+                sv.KhoaId = lopDoiKhoa[sv.LopId];
+                if (!string.IsNullOrEmpty(sv.ApplicationUserId) && users.TryGetValue(sv.ApplicationUserId, out var user))
+                {
+                    user.KhoaId = sv.KhoaId;
+                }
+            }
+        }
+
+        // Một lần SaveChanges = một transaction: lỗi thì không dòng nào được ghi
+        await _context.SaveChangesAsync();
+        return (added, updated);
+    }
+
     public async Task<List<SinhVienChonVM>> GetSinhVienChonByLopAsync(int lopId)
     {
         return await DongChon(_context.SinhViens.Where(s => s.LopId == lopId))
@@ -199,6 +248,7 @@ public class LopService : ILopService
         var vuongLichThi = await _context.SinhVienDuThis
             .Where(d => idsChuyen.Contains(d.SinhVienId)
                         && d.LichThi!.ThoiGianKetThuc >= bayGio
+                        && d.LichThi.TinhTrang != TinhTrangLichThi.DaHuy
                         && !d.LichThi.LichThiLops.Any(x => x.LopId == lopDichId))
             .Select(d => d.SinhVienId)
             .Distinct()

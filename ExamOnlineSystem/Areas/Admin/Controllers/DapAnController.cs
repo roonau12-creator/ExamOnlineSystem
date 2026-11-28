@@ -13,16 +13,20 @@ namespace ExamOnlineSystem.Areas.Admin.Controllers;
 // Danh sách đáp án + thêm nhanh đáp án vào câu hỏi trắc nghiệm có sẵn.
 // Sửa/xóa đáp án thực hiện trong form Sửa câu hỏi.
 [Area("Admin")]
-[Authorize(Roles = SD.Role_Admin + "," + SD.Role_Teacher)]
+[Authorize(Policy = Quyen.CauHoiQuanLy)]
 public class DapAnController : Controller
 {
     private readonly ICauHoiService _cauHoiService;
     private readonly IDanhMucCauHoiService _danhMucCauHoiService;
     private readonly UserManager<ApplicationUser> _userManager;
 
+    private readonly IMucDoKhoService _mucDoService;
+
     public DapAnController(ICauHoiService cauHoiService, IDanhMucCauHoiService danhMucCauHoiService,
-        UserManager<ApplicationUser> userManager)
+        UserManager<ApplicationUser> userManager,
+        IMucDoKhoService mucDoService)
     {
+        _mucDoService = mucDoService;
         _cauHoiService = cauHoiService;
         _danhMucCauHoiService = danhMucCauHoiService;
         _userManager = userManager;
@@ -299,6 +303,7 @@ public class DapAnController : Controller
         {
             var cauHoi = await _cauHoiService.GetCauHoiByIdAsync(id);
             var lyDo = cauHoi == null ? "không tồn tại"
+                     : cauHoi.LoaiCauHoi == LoaiCauHoiMa.DungSai ? "là câu đúng/sai, chọn đáp án tại trang Sửa câu hỏi"
                      : cauHoi.LoaiCauHoi != 1 ? "là câu tự luận, không có đáp án"
                      : "không phải câu hỏi do bạn tạo";
             var cacDong = string.Join(", ", dong.Where(d => d.CauHoiId == id).Select(d => d.Dong));
@@ -475,6 +480,11 @@ public class DapAnController : Controller
     // Trả về thông báo lỗi, hoặc null nếu không bị khóa.
     private async Task<string?> ThongBaoKhoaAsync(int cauHoiId)
     {
+        // Câu đúng/sai luôn có đúng hai đáp án, không thêm/sửa/xóa lẻ được
+        if ((await _cauHoiService.GetCauHoiByIdAsync(cauHoiId))?.LoaiCauHoi == LoaiCauHoiMa.DungSai)
+        {
+            return "Câu đúng/sai: chọn đáp án đúng tại trang Sửa câu hỏi";
+        }
         var khoa = await _cauHoiService.GetDePhatHanhChuaCauAsync(new[] { cauHoiId });
         return khoa.TryGetValue(cauHoiId, out var maDe)
             ? $"Câu hỏi #{cauHoiId} đang nằm trong đề đã phát hành ({string.Join(", ", maDe)}) nên bị khóa chỉnh sửa. " +
@@ -524,6 +534,7 @@ public class DapAnController : Controller
             .ToDictionary(n => n.DanhMuc.Id,
                           n => string.Join(" › ", n.ToTien.Select(t => t.TenDanhMuc).Append(n.DanhMuc.TenDanhMuc)));
 
+        var mucDos = await _mucDoService.LayDanhSachAsync();
         var data = dapAns.Select(d => new
         {
             d.Id,
@@ -536,7 +547,7 @@ public class DapAnController : Controller
             d.ThuTu,
             d.NoiDung,
             d.DapAnDung,
-            TenMucDo = CauHoiLabel.TenMucDo(d.MucDo),
+            TenMucDo = mucDos.Ten(d.MucDo),
             d.TenGiaoVien
         });
         return Json(new { data });

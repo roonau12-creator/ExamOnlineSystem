@@ -1,0 +1,265 @@
+@using ExamOnlineSystem.Models.ViewModels
+@using ExamOnlineSystem.Utility
+@inject ExamOnlineSystem.Services.CongSinhVienContext CongSinhVien
+@{
+    var ctx = await CongSinhVien.GetAsync();
+    var nav = ViewData["Nav"] as string ?? "";
+    var tieuDe = ViewData["Title"] as string ?? "Cổng sinh viên";
+    var duongDan = ViewData["Breadcrumb"] as IEnumerable<MucDuongDan> ?? Array.Empty<MucDuongDan>();
+    var trangQuanTri = User.TrangQuanTri();
+    var anhDaiDien = ctx.CoAnhDaiDien ? Url.Action("AnhDaiDien", "HoSo", new { area = "Customer", v = ctx.AnhDaiDien }) : null;
+
+    // Mục menu: (khóa, controller, action, icon, tên, số hiển thị)
+    var hocTap = new (string Khoa, string Ctrl, string Act, string Icon, string Ten, int So)[]
+    {
+        ("dashboard", "Home", "Index", "bi-grid-1x2", "Trang chủ", 0),
+        ("lichthi", "LichThi", "Index", "bi-calendar3", "Lịch thi", 0),
+        ("cothethi", "LichThi", "CoTheThi", "bi-journal-check", "Kỳ thi có thể tham gia", 0),
+        ("baithi", "BaiThi", "Index", "bi-collection", "Bài thi của tôi", 0),
+        ("monhoc", "MonHoc", "Index", "bi-book", "Môn học", 0)
+    };
+    var ketQua = new (string Khoa, string Ctrl, string Act, string Icon, string Ten, int So)[]
+    {
+        ("ketqua", "KetQuaThi", "Index", "bi-award", "Kết quả thi", 0),
+        ("phuckhao", "PhucKhao", "Index", "bi-arrow-repeat", "Phúc khảo", 0)
+    };
+    var caNhan = new (string Khoa, string Ctrl, string Act, string Icon, string Ten, int So)[]
+    {
+        ("thongbao", "ThongBao", "Index", "bi-bell", "Thông báo", ctx.Chuong.SoChuaDoc),
+        ("hoso", "HoSo", "Index", "bi-person-circle", "Hồ sơ cá nhân", 0)
+    };
+}
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+@* Đặt chế độ sáng/tối trước khi vẽ trang để không bị nháy *@
+    <script>try { var t = localStorage.getItem("ax-theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"); document.documentElement.setAttribute("data-bs-theme", t); } catch (e) { }</script>
+    <title>@tieuDe · Cổng sinh viên</title>
+    @* Thu gọn thanh bên trước khi vẽ trang để không bị nháy *@
+    <script>try { if (localStorage.getItem("sp-mini") === "1") document.documentElement.classList.add("sp-mini"); } catch (e) { }</script>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/lib/bootstrap-icons/font/bootstrap-icons.min.css" />
+    <link rel="stylesheet" href="~/lib/toastr/toastr.min.css" />
+    <link rel="stylesheet" href="~/lib/quill/quill.core.css" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/student.css" asp-append-version="true" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap" />
+    <link rel="stylesheet" href="~/css/astryx.css" asp-append-version="true" />
+    @await RenderSectionAsync("Styles", required: false)
+</head>
+<body class="sp-body">
+<a class="visually-hidden-focusable position-absolute top-0 start-0 m-2 btn btn-light" href="#noiDungChinh">Bỏ qua tới nội dung chính</a>
+
+<div class="sp-shell">
+    @* ===== Thanh bên: cố định trên máy tính, offcanvas trên máy tính bảng / điện thoại ===== *@
+    <aside class="sp-sidebar offcanvas-lg offcanvas-start" tabindex="-1" id="spSidebar" aria-label="Menu chính">
+        <div class="sp-brand">
+            <a class="sp-brand-link" asp-area="Customer" asp-controller="Home" asp-action="Index" title="Trang chủ">
+                <span class="sp-brand-logo" aria-hidden="true"><i class="bi bi-mortarboard-fill"></i></span>
+                <span class="sp-brand-text">
+                    <small>Đại học · Cổng sinh viên</small>
+                    <span>Hệ thống thi trực tuyến</span>
+                </span>
+            </a>
+            <button type="button" class="btn-close btn-close-white ms-auto d-lg-none" data-bs-dismiss="offcanvas" data-bs-target="#spSidebar" aria-label="Đóng menu"></button>
+        </div>
+
+        <nav class="sp-nav">
+            @foreach (var (nhom, ds) in new[] { ("Học tập", hocTap), ("Kết quả", ketQua), ("Cá nhân", caNhan) })
+            {
+                <div class="sp-nav-section">@nhom</div>
+                @foreach (var m in ds)
+                {
+                    var dangMo = nav == m.Khoa;
+                    <a class="sp-nav-link @(dangMo ? "active" : "")" asp-area="Customer" asp-controller="@m.Ctrl" asp-action="@m.Act"
+                       aria-current="@(dangMo ? "page" : null)" title="@m.Ten">
+                        <i class="bi @m.Icon" aria-hidden="true"></i>
+                        <span class="sp-nav-text">@m.Ten</span>
+                        @if (m.So > 0)
+                        {
+                            <span class="sp-nav-badge" aria-label="@m.So chưa đọc">@(m.So > 99 ? "99+" : m.So)</span>
+                        }
+                    </a>
+                }
+            }
+            @if (trangQuanTri != null)
+            {
+                <div class="sp-nav-section">Quản trị</div>
+                <a class="sp-nav-link" asp-area="Admin" asp-controller="@trangQuanTri" asp-action="Index" title="Trang quản trị">
+                    <i class="bi bi-speedometer2" aria-hidden="true"></i><span class="sp-nav-text">Trang quản trị</span>
+                </a>
+            }
+        </nav>
+
+        <div class="sp-nav-bottom">
+            <a class="sp-nav-link @(nav == "caidat" ? "active" : "")" asp-area="Customer" asp-controller="Home" asp-action="CaiDat" title="Cài đặt">
+                <i class="bi bi-gear" aria-hidden="true"></i><span class="sp-nav-text">Cài đặt</span>
+            </a>
+            <a class="sp-nav-link @(nav == "trogiup" ? "active" : "")" asp-area="Customer" asp-controller="Home" asp-action="TroGiup" title="Trợ giúp &amp; hỗ trợ">
+                <i class="bi bi-question-circle" aria-hidden="true"></i><span class="sp-nav-text">Trợ giúp &amp; hỗ trợ</span>
+            </a>
+            <form asp-area="Identity" asp-controller="Account" asp-action="Logout" method="post" class="m-0">
+                <button type="submit" class="sp-nav-link sp-logout" title="Đăng xuất">
+                    <i class="bi bi-box-arrow-left" aria-hidden="true"></i><span class="sp-nav-text">Đăng xuất</span>
+                </button>
+            </form>
+        </div>
+    </aside>
+
+    <div class="sp-main d-flex flex-column min-vh-100">
+        @* ===== Thanh trên cùng ===== *@
+        <header class="sp-topbar">
+            <button type="button" class="sp-icon-btn d-lg-none" data-bs-toggle="offcanvas" data-bs-target="#spSidebar" aria-controls="spSidebar" aria-label="Mở menu">
+                <i class="bi bi-list fs-5"></i>
+            </button>
+            <button type="button" class="sp-icon-btn d-none d-lg-inline-flex" id="spThuGon" aria-label="Thu gọn / mở rộng menu" title="Thu gọn menu">
+                <i class="bi bi-layout-sidebar-inset"></i>
+            </button>
+
+            <div class="sp-page-heading flex-grow-1">
+                <h1 class="sp-page-title">@tieuDe</h1>
+                <nav aria-label="breadcrumb">
+                    <ol class="breadcrumb sp-breadcrumb">
+                        @if (nav != "dashboard")
+                        {
+                            <li class="breadcrumb-item"><a asp-area="Customer" asp-controller="Home" asp-action="Index"><i class="bi bi-house-door"></i> Trang chủ</a></li>
+                        }
+                        @foreach (var b in duongDan)
+                        {
+                            if (b.Url != null)
+                            {
+                                <li class="breadcrumb-item"><a href="@b.Url">@b.Ten</a></li>
+                            }
+                            else
+                            {
+                                <li class="breadcrumb-item active" aria-current="page">@b.Ten</li>
+                            }
+                        }
+                        @if (!duongDan.Any())
+                        {
+                            <li class="breadcrumb-item active" aria-current="page">@tieuDe</li>
+                        }
+                    </ol>
+                </nav>
+            </div>
+
+            <button type="button" class="ax-theme-btn" data-ax-theme-toggle aria-label="Chuyển sang chế độ tối" title="Chuyển sang chế độ tối"><i class="bi bi-moon-stars-fill"></i><i class="bi bi-sun-fill"></i></button>
+
+            @* Chuông thông báo *@
+            <div class="dropdown">
+                <button type="button" class="sp-icon-btn" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false"
+                        aria-label="Thông báo@(ctx.Chuong.SoChuaDoc > 0 ? $", {ctx.Chuong.SoChuaDoc} chưa đọc" : "")">
+                    <i class="bi bi-bell fs-5"></i>
+                    @if (ctx.Chuong.SoChuaDoc > 0)
+                    {
+                        <span class="sp-dot">@(ctx.Chuong.SoChuaDoc > 99 ? "99+" : ctx.Chuong.SoChuaDoc)</span>
+                    }
+                </button>
+                <div class="dropdown-menu dropdown-menu-end sp-dropdown sp-notif-menu">
+                    <div class="sp-notif-head">
+                        <strong>Thông báo</strong>
+                        @if (ctx.Chuong.SoChuaDoc > 0)
+                        {
+                            <form asp-area="Customer" asp-controller="ThongBao" asp-action="MarkAllAsRead" method="post" class="m-0">
+                                <button type="submit" class="btn btn-link btn-sm p-0 text-decoration-none">Đánh dấu tất cả đã đọc</button>
+                            </form>
+                        }
+                    </div>
+                    <div class="sp-notif-list">
+                        @if (ctx.Chuong.MoiNhat.Count == 0)
+                        {
+                            <div class="sp-empty py-4">
+                                <div class="sp-empty-icon"><i class="bi bi-bell-slash"></i></div>
+                                <div class="small">Bạn chưa có thông báo nào.</div>
+                            </div>
+                        }
+                        @foreach (var t in ctx.Chuong.MoiNhat)
+                        {
+                            <form asp-area="Customer" asp-controller="ThongBao" asp-action="Open" asp-route-id="@t.Id" method="post" class="m-0">
+                                <button type="submit" class="sp-notif-mini @(t.DaDoc ? "" : "unread")">
+                                    <span class="sp-notif-icon sp-tone-@LoaiThongBao.Tone(t.Loai)" style="width:36px;height:36px;font-size:1rem"><i class="bi @LoaiThongBao.Icon(t.Loai)"></i></span>
+                                    <span class="min-w-0">
+                                        <span class="t d-block">@t.TieuDe</span>
+                                        <span class="d">@t.NoiDung</span>
+                                        <span class="w d-block mt-1">@HienThiCong.TuongDoi(t.NgayTao)</span>
+                                    </span>
+                                </button>
+                            </form>
+                        }
+                    </div>
+                    <div class="sp-notif-foot">
+                        <a asp-area="Customer" asp-controller="ThongBao" asp-action="Index" class="small fw-semibold text-decoration-none">Xem tất cả thông báo</a>
+                    </div>
+                </div>
+            </div>
+
+            @* Tài khoản *@
+            <div class="dropdown">
+                <button type="button" class="sp-user-btn" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Tài khoản của @ctx.HoTen">
+                    <span class="sp-avatar">
+                        @if (anhDaiDien != null)
+                        {
+                            <img src="@anhDaiDien" alt="" />
+                        }
+                        else
+                        {
+                            @ctx.ChuCai
+                        }
+                    </span>
+                    <span class="sp-user-meta d-none d-md-block">
+                        <strong>@ctx.HoTen</strong>
+                        <small>@(ctx.CoHoSo ? ctx.MaSinhVien : "Sinh viên")</small>
+                    </span>
+                    <i class="bi bi-chevron-down small text-muted d-none d-md-inline"></i>
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end sp-dropdown">
+                    <li class="px-2 pt-1 pb-2">
+                        <div class="fw-semibold">@ctx.HoTen</div>
+                        @if (ctx.CoHoSo)
+                        {
+                            <div class="small text-muted">@ctx.MaSinhVien · @(ctx.MaLop ?? "—")</div>
+                            <div class="small text-muted">@ctx.TenKhoa</div>
+                        }
+                    </li>
+                    <li><hr class="dropdown-divider" /></li>
+                    <li><a class="dropdown-item" asp-area="Customer" asp-controller="HoSo" asp-action="Index"><i class="bi bi-person me-2"></i>Hồ sơ cá nhân</a></li>
+                    <li><a class="dropdown-item" asp-area="Customer" asp-controller="HoSo" asp-action="Edit"><i class="bi bi-pencil-square me-2"></i>Chỉnh sửa hồ sơ</a></li>
+                    <li><a class="dropdown-item" asp-area="Customer" asp-controller="HoSo" asp-action="ChangePassword"><i class="bi bi-shield-lock me-2"></i>Đổi mật khẩu</a></li>
+                    <li><a class="dropdown-item" asp-area="Customer" asp-controller="Home" asp-action="CaiDat"><i class="bi bi-gear me-2"></i>Cài đặt</a></li>
+                    <li><hr class="dropdown-divider" /></li>
+                    <li>
+                        <form asp-area="Identity" asp-controller="Account" asp-action="Logout" method="post" class="m-0">
+                            <button type="submit" class="dropdown-item text-danger"><i class="bi bi-box-arrow-right me-2"></i>Đăng xuất</button>
+                        </form>
+                    </li>
+                </ul>
+            </div>
+        </header>
+
+        <main id="noiDungChinh" class="sp-content flex-grow-1 w-100 sp-fade-in" tabindex="-1">
+            @RenderBody()
+        </main>
+
+        <footer class="sp-footer">
+            <span>© @DateTime.Now.Year Hệ thống thi trực tuyến · Cổng sinh viên</span>
+            <span><i class="bi bi-envelope me-1"></i>hotro@example.vn</span>
+        </footer>
+    </div>
+</div>
+
+<script src="~/lib/jquery/dist/jquery.min.js"></script>
+<script src="~/lib/toastr/toastr.min.js"></script>
+<script src="~/lib/sweetalert2/sweetalert2.all.min.js"></script>
+<script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+<script src="~/js/site.js" asp-append-version="true"></script>
+<script src="~/js/theme.js" asp-append-version="true"></script>
+<script src="~/js/tabthi.js" asp-append-version="true"></script>
+<script src="~/js/student.js" asp-append-version="true"></script>
+<partial name="_Notification" />
+@await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

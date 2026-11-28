@@ -2,6 +2,7 @@ using ClosedXML.Excel;
 using ExamOnlineSystem.Business.Service.IService;
 using ExamOnlineSystem.Models;
 using ExamOnlineSystem.Models.ViewModels;
+using ExamOnlineSystem.Services;
 using ExamOnlineSystem.Utility;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
@@ -12,8 +13,8 @@ using Microsoft.EntityFrameworkCore;
 namespace ExamOnlineSystem.Areas.Admin.Controllers;
 
 [Area("Admin")]
-[Authorize(Roles = SD.Role_Admin + "," + SD.Role_Teacher)]
-public class DeThiController : Controller
+[Authorize(Policy = Quyen.DeThiQuanLy)]
+public partial class DeThiController : Controller
 {
     private readonly IDeThiService _deThiService;
     private readonly ICauHoiService _cauHoiService;
@@ -21,10 +22,14 @@ public class DeThiController : Controller
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly ILichThiService _lichThiService;
 
+    private readonly IMucDoKhoService _mucDoService;
+
     public DeThiController(IDeThiService deThiService, ICauHoiService cauHoiService,
         IDanhMucCauHoiService danhMucCauHoiService, UserManager<ApplicationUser> userManager,
-        ILichThiService lichThiService)
+        ILichThiService lichThiService,
+        IMucDoKhoService mucDoService)
     {
+        _mucDoService = mucDoService;
         _lichThiService = lichThiService;
         _deThiService = deThiService;
         _cauHoiService = cauHoiService;
@@ -237,7 +242,7 @@ public class DeThiController : Controller
     // Admin sửa được mọi đề; giảng viên chỉ sửa được đề do mình tạo
     private async Task<bool> CoQuyenSuaAsync(DeThi deThi)
     {
-        if (User.IsInRole(SD.Role_Admin))
+        if (User.QuanLyMoiDeThi())
         {
             return true;
         }
@@ -271,7 +276,7 @@ public class DeThiController : Controller
         }
 
         var saiLoai = vm.CauHois
-            .Where(c => nganHang.TryGetValue(c.CauHoiId, out var ch) && !LoaiCauPhuHop(vm.LoaiDeThi, ch.LoaiCauHoi))
+            .Where(c => nganHang.TryGetValue(c.CauHoiId, out var ch) && !LoaiCauHoiMa.PhuHopDeThi(vm.LoaiDeThi, ch.LoaiCauHoi))
             .Select(c => "#" + c.CauHoiId).ToList();
         if (saiLoai.Count > 0)
         {
@@ -282,17 +287,13 @@ public class DeThiController : Controller
 
         // Trắc nghiệm có đáp án hợp lệ mới thi được
         var thieuDapAn = vm.CauHois
-            .Where(c => nganHang.TryGetValue(c.CauHoiId, out var ch) && ch.LoaiCauHoi == 1 && ch.SoDapAn < 2)
+            .Where(c => nganHang.TryGetValue(c.CauHoiId, out var ch) && ch.LoaiCauHoi != 2 && ch.SoDapAn < 2)
             .Select(c => "#" + c.CauHoiId).ToList();
         if (thieuDapAn.Count > 0)
         {
             ModelState.AddModelError(key, $"Câu trắc nghiệm {string.Join(", ", thieuDapAn)} chưa đủ 2 đáp án");
         }
     }
-
-    // LoaiDeThi 1 = chỉ câu trắc nghiệm, 2 = chỉ câu tự luận, 3 = cả hai
-    private static bool LoaiCauPhuHop(int loaiDe, int loaiCau) =>
-        loaiDe == 3 || loaiDe == loaiCau;
 
     // Trả về Id giảng viên của đề; null (kèm lỗi trong ModelState) nếu không xác định được
     private async Task<int?> XacDinhGiaoVienAsync(int? giaoVienIdChon)
@@ -357,14 +358,14 @@ public class DeThiController : Controller
     public async Task<IActionResult> KiemTraTongDiem(bool tatCa = false)
     {
         var deThis = await _deThiService.GetAllDeThiAsync();
-        var gv = User.IsInRole(SD.Role_Admin) ? null : await GiaoVienHienTaiAsync();
+        var gv = User.QuanLyMoiDeThi() ? null : await GiaoVienHienTaiAsync();
         var ds = deThis.Select(d => new KiemTraTongDiemVM
         {
             DeThi = d,
             TinhTrang = d.SoCauHoi == 0 ? TinhTrangDiem.ChuaCoCau
                       : Math.Abs(d.TongDiemCauHoi - d.TongDiem) < 0.001 ? TinhTrangDiem.Khop
                       : TinhTrangDiem.Lech,
-            DuocSua = !d.DaPhatHanh && (User.IsInRole(SD.Role_Admin) || (gv != null && gv.Id == d.GiaoVienId))
+            DuocSua = !d.DaPhatHanh && (User.QuanLyMoiDeThi() || (gv != null && gv.Id == d.GiaoVienId))
         }).ToList();
 
         ViewData["TatCa"] = tatCa;
@@ -534,7 +535,7 @@ public class DeThiController : Controller
         var luuY = new List<string>();
         static string Ds(IEnumerable<CauTrongDeVM> cs) => string.Join(", ", cs.Select(c => $"câu {c.ThuTu}"));
         static string ChuanHoa(string s) =>
-            string.Join(' ', s.Normalize().ToLowerInvariant().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+            string.Join(' ', NoiDungCauHoi.ThanhChu(s).Normalize().ToLowerInvariant().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
         var nhieuDung = vm.CauHois.Where(c => c.LoaiCauHoi == 1 && c.DapAns.Count(d => d.DapAnDung) > 1).ToList();
         if (nhieuDung.Count > 0)
@@ -552,15 +553,15 @@ public class DeThiController : Controller
         if (trungDapAn.Count > 0)
             luuY.Add($"{Ds(trungDapAn)} có đáp án trùng nội dung");
 
-        if (vm.DeThi.LoaiDeThi == 3 && vm.CauHois.Count > 0 && vm.CauHois.Select(c => c.LoaiCauHoi).Distinct().Count() == 1)
-            luuY.Add($"Đề loại Kết hợp nhưng chỉ có câu {CauHoiLabel.TenLoaiCauHoi(vm.CauHois[0].LoaiCauHoi).ToLower()} — có thể đổi loại đề cho đúng");
+        if (vm.DeThi.LoaiDeThi == 3 && vm.CauHois.Count > 0 && vm.CauHois.Select(c => c.LoaiCauHoi == 2).Distinct().Count() == 1)
+            luuY.Add($"Đề loại Kết hợp nhưng chỉ có câu {(vm.CauHois[0].LoaiCauHoi == 2 ? "tự luận" : "trắc nghiệm")} — có thể đổi loại đề cho đúng");
 
         if (vm.CauHois.Count > 0)
         {
             var phutMoiCau = (double)vm.DeThi.ThoiLuong / vm.CauHois.Count;
             if (phutMoiCau < 0.5)
                 luuY.Add($"Thời lượng {vm.DeThi.ThoiLuong} phút cho {vm.CauHois.Count} câu (≈ {Math.Round(phutMoiCau * 60)} giây/câu) có thể quá ngắn");
-            else if (vm.CauHois.All(c => c.LoaiCauHoi == 1) && phutMoiCau > 10)
+            else if (vm.CauHois.All(c => c.LoaiCauHoi != 2) && phutMoiCau > 10)
                 luuY.Add($"Thời lượng {vm.DeThi.ThoiLuong} phút cho {vm.CauHois.Count} câu trắc nghiệm (≈ {Math.Round(phutMoiCau, 1)} phút/câu) có thể quá dài");
         }
         return luuY;
@@ -591,7 +592,7 @@ public class DeThiController : Controller
                     Id = c.Id,
                     ThuTu = c.ThuTu,
                     CauHoiId = c.CauHoiId,
-                    NoiDung = ch?.NoiDung ?? "",
+                    NoiDung = ch?.NoiDungGoc ?? "",
                     LoaiCauHoi = ch?.LoaiCauHoi ?? 0,
                     MucDo = ch?.MucDo ?? 0,
                     Diem = c.Diem,
@@ -809,7 +810,7 @@ public class DeThiController : Controller
 
     #endregion
 
-    #region  NHẬP EXCEL
+    #region  NHẬP EXCEL / WORD
 
     public async Task<IActionResult> Import()
     {
@@ -823,13 +824,16 @@ public class DeThiController : Controller
     public async Task<IActionResult> Import(IFormFile? file, int? giaoVienId)
     {
         var gvId = await XacDinhGiaoVienAsync(giaoVienId);
+        var duoi = Path.GetExtension(file?.FileName ?? "").ToLowerInvariant();
+        var laWord = duoi == ".docx";
         if (file == null || file.Length == 0)
         {
-            ModelState.AddModelError(string.Empty, "Vui lòng chọn file Excel");
+            ModelState.AddModelError(string.Empty, "Vui lòng chọn file Excel hoặc Word");
         }
-        else if (!Path.GetExtension(file.FileName).Equals(".xlsx", StringComparison.OrdinalIgnoreCase))
+        else if (duoi != ".xlsx" && !laWord)
         {
-            ModelState.AddModelError(string.Empty, "Chỉ hỗ trợ file .xlsx");
+            ModelState.AddModelError(string.Empty,
+                "Chỉ hỗ trợ file .xlsx hoặc .docx (file .doc cần lưu lại thành .docx)");
         }
         if (!ModelState.IsValid || gvId == null)
         {
@@ -838,7 +842,10 @@ public class DeThiController : Controller
         }
 
         var errors = new List<string>();
-        // Đề đọc từ sheet DeThi (theo mã đề chuẩn hóa) và câu của từng đề từ sheet CauHoiDeThi
+        // Tên hai bảng dữ liệu dùng trong thông báo lỗi
+        var nguonDe = laWord ? "Bảng đề thi" : "Sheet DeThi";
+        var nguonCau = laWord ? "Bảng câu hỏi" : "Sheet CauHoiDeThi";
+        // Đề đọc từ bảng đề thi (theo mã đề chuẩn hóa) và câu của từng đề từ bảng câu hỏi
         var deDoc = new Dictionary<string, (int Dong, DeThi DeThi)>();
         var cauDoc = new List<(int Dong, string MaDe, string MaGoc, int CauHoiId, double? Diem)>();
         var monHocs = (await _danhMucCauHoiService.GetAllMonHocAsync()).ToList();
@@ -846,16 +853,39 @@ public class DeThiController : Controller
         try
         {
             using var stream = file!.OpenReadStream();
-            using var workbook = new XLWorkbook(stream);
-            var sheetDe = workbook.Worksheets.FirstOrDefault(w => ChuanHoa(w.Name) == "dethi") ?? workbook.Worksheet(1);
-            var sheetCau = workbook.Worksheets.FirstOrDefault(w => ChuanHoa(w.Name) == "cauhoidethi")
-                           ?? (workbook.Worksheets.Count >= 2 ? workbook.Worksheet(2) : null);
-
-            // ----- Sheet DeThi -----
-            int cMa = 1, cTen = 2, cMon = 3, cLoai = 4, cThoiGian = 5, cTong = 6;
-            for (var c = 1; c <= (sheetDe.Row(1).LastCellUsed()?.Address.ColumnNumber ?? 0); c++)
+            List<string[]> bangDe;        // phần tử 0 là dòng tiêu đề
+            List<string[]>? bangCau;      // null = file không có bảng câu hỏi
+            var deKhongHoTro = new HashSet<int>(); // chỉ số dòng Word có hình ảnh/công thức
+            var cauKhongHoTro = new HashSet<int>();
+            if (laWord)
             {
-                var h = ChuanHoa(sheetDe.Cell(1, c).GetFormattedString());
+                var (cacBangDe, cacBangCau) = DeThiWordFile.DocBang(stream);
+                var loiBang = cacBangDe.Count == 0
+                        ? "File Word không có bảng đề thi (bảng có cột \"Tên đề thi\"). Hãy tải file mẫu và điền vào bảng."
+                    : cacBangDe.Count > 1 ? $"File Word có {cacBangDe.Count} bảng đề thi. Hãy gộp tất cả đề vào một bảng."
+                    : cacBangCau.Count > 1 ? $"File Word có {cacBangCau.Count} bảng câu hỏi. Hãy gộp tất cả câu hỏi vào một bảng."
+                    : null;
+                if (loiBang != null)
+                {
+                    ModelState.AddModelError(string.Empty, loiBang);
+                    await LoadGiaoVienChoImport(giaoVienId);
+                    return View();
+                }
+                (bangDe, deKhongHoTro) = cacBangDe[0];
+                bangCau = cacBangCau.FirstOrDefault()?.Dongs;
+                cauKhongHoTro = cacBangCau.FirstOrDefault()?.DongKhongHoTro ?? cauKhongHoTro;
+            }
+            else
+            {
+                (bangDe, bangCau) = DocBangDeThiExcel(stream);
+            }
+
+            // ----- Bảng đề thi -----
+            int cMa = 1, cTen = 2, cMon = 3, cLoai = 4, cThoiGian = 5, cTong = 6;
+            var tieuDeDe = bangDe.FirstOrDefault() ?? Array.Empty<string>();
+            for (var c = 1; c <= tieuDeDe.Length; c++)
+            {
+                var h = ChuanHoa(tieuDeDe[c - 1]);
                 if (h.Contains("mã đề")) cMa = c;
                 else if (h.Contains("tên")) cTen = c;
                 else if (h.Contains("môn")) cMon = c;
@@ -863,10 +893,16 @@ public class DeThiController : Controller
                 else if (h.Contains("thời")) cThoiGian = c;
                 else if (h.Contains("điểm")) cTong = c;
             }
-            for (var r = 2; r <= (sheetDe.LastRowUsed()?.RowNumber() ?? 0); r++)
+            for (var r = 2; r <= bangDe.Count; r++)
             {
-                string O(int c) => sheetDe.Cell(r, c).GetFormattedString().Trim();
+                var dong = bangDe[r - 1];
+                string O(int c) => c <= dong.Length ? dong[c - 1].Trim() : "";
                 var ma = O(cMa); var ten = O(cTen); var maMon = O(cMon);
+                if (deKhongHoTro.Contains(r - 1))
+                {
+                    errors.Add($"{nguonDe}, dòng {r}: có hình ảnh, công thức hoặc ký hiệu đặc biệt, chỉ nhập được chữ");
+                    continue;
+                }
                 if (ma == "" && ten == "" && maMon == "")
                 {
                     continue;
@@ -894,7 +930,7 @@ public class DeThiController : Controller
 
                 if (loi.Count > 0)
                 {
-                    errors.AddRange(loi.Select(l => $"Sheet DeThi, dòng {r}: {l}"));
+                    errors.AddRange(loi.Select(l => $"{nguonDe}, dòng {r}: {l}"));
                     continue;
                 }
                 deDoc[khoa] = (r, new DeThi
@@ -904,35 +940,42 @@ public class DeThiController : Controller
                 });
             }
 
-            // ----- Sheet CauHoiDeThi (không bắt buộc: không có thì các đề là đề nháp) -----
-            if (sheetCau != null)
+            // ----- Bảng câu hỏi (không bắt buộc: không có thì các đề là đề nháp) -----
+            if (bangCau != null)
             {
                 int qMa = 1, qCau = 2, qDiem = 3;
-                for (var c = 1; c <= (sheetCau.Row(1).LastCellUsed()?.Address.ColumnNumber ?? 0); c++)
+                var tieuDeCau = bangCau.FirstOrDefault() ?? Array.Empty<string>();
+                for (var c = 1; c <= tieuDeCau.Length; c++)
                 {
-                    var h = ChuanHoa(sheetCau.Cell(1, c).GetFormattedString());
+                    var h = ChuanHoa(tieuDeCau[c - 1]);
                     if (h.Contains("mã đề")) qMa = c;
                     else if (h.Contains("câu hỏi")) qCau = c;
                     else if (h.Contains("điểm")) qDiem = c;
                 }
-                for (var r = 2; r <= (sheetCau.LastRowUsed()?.RowNumber() ?? 0); r++)
+                for (var r = 2; r <= bangCau.Count; r++)
                 {
-                    string O(int c) => sheetCau.Cell(r, c).GetFormattedString().Trim();
+                    var dong = bangCau[r - 1];
+                    string O(int c) => c <= dong.Length ? dong[c - 1].Trim() : "";
                     var ma = O(qMa); var cauText = O(qCau).TrimStart('#'); var diemText = O(qDiem);
+                    if (cauKhongHoTro.Contains(r - 1))
+                    {
+                        errors.Add($"{nguonCau}, dòng {r}: có hình ảnh, công thức hoặc ký hiệu đặc biệt, chỉ nhập được chữ");
+                        continue;
+                    }
                     if (ma == "" && cauText == "" && diemText == "")
                     {
                         continue;
                     }
                     var ok = true;
-                    if (ma == "") { errors.Add($"Sheet CauHoiDeThi, dòng {r}: thiếu mã đề"); ok = false; }
+                    if (ma == "") { errors.Add($"{nguonCau}, dòng {r}: thiếu mã đề"); ok = false; }
                     if (!int.TryParse(cauText, out var cauId) || cauId <= 0)
                     {
-                        errors.Add($"Sheet CauHoiDeThi, dòng {r}: mã câu hỏi \"{O(qCau)}\" không hợp lệ (vd: 9 hoặc #9)"); ok = false;
+                        errors.Add($"{nguonCau}, dòng {r}: mã câu hỏi \"{O(qCau)}\" không hợp lệ (vd: 9 hoặc #9)"); ok = false;
                     }
                     var diem = DocSo(diemText);
                     if (diemText != "" && (diem == null || diem <= 0))
                     {
-                        errors.Add($"Sheet CauHoiDeThi, dòng {r}: điểm \"{diemText}\" không hợp lệ (số > 0, để trống = điểm mặc định)"); ok = false;
+                        errors.Add($"{nguonCau}, dòng {r}: điểm \"{diemText}\" không hợp lệ (số > 0, để trống = điểm mặc định)"); ok = false;
                     }
                     if (ok)
                     {
@@ -943,16 +986,16 @@ public class DeThiController : Controller
         }
         catch (Exception)
         {
-            ModelState.AddModelError(string.Empty, "Không đọc được file Excel. Vui lòng kiểm tra lại định dạng file.");
+            ModelState.AddModelError(string.Empty, "Không đọc được file. Vui lòng kiểm tra lại định dạng file.");
             await LoadGiaoVienChoImport(giaoVienId);
             return View();
         }
 
-        // Câu hỏi phải gắn với một đề có trong sheet DeThi
+        // Câu hỏi phải gắn với một đề có trong bảng đề thi
         foreach (var g in cauDoc.Where(c => !deDoc.ContainsKey(c.MaDe)).GroupBy(c => c.MaDe))
         {
-            errors.Add($"Sheet CauHoiDeThi, dòng {string.Join(", ", g.Select(x => x.Dong))}: " +
-                       $"mã đề \"{g.First().MaGoc}\" không có trong sheet DeThi");
+            errors.Add($"{nguonCau}, dòng {string.Join(", ", g.Select(x => x.Dong))}: " +
+                       $"mã đề \"{g.First().MaGoc}\" không có trong {nguonDe.ToLower()[0]}{nguonDe[1..]}");
         }
 
         // Kiểm tra câu của từng đề (giống form Thêm đề thi)
@@ -985,10 +1028,10 @@ public class DeThiController : Controller
                 }
                 if (ch.MonHocId != deThi.MonHocId)
                     loiDe.Add($"dòng {c.Dong}: câu #{c.CauHoiId} không thuộc môn học của đề");
-                else if (!LoaiCauPhuHop(deThi.LoaiDeThi, ch.LoaiCauHoi))
+                else if (!LoaiCauHoiMa.PhuHopDeThi(deThi.LoaiDeThi, ch.LoaiCauHoi))
                     loiDe.Add($"dòng {c.Dong}: câu #{c.CauHoiId} là câu {CauHoiLabel.TenLoaiCauHoi(ch.LoaiCauHoi).ToLower()}, " +
                               $"không phù hợp đề {DeThiLabel.TenLoaiDeThi(deThi.LoaiDeThi).ToLower()}");
-                else if (ch.LoaiCauHoi == 1 && ch.SoDapAn < 2)
+                else if (ch.LoaiCauHoi != 2 && ch.SoDapAn < 2)
                     loiDe.Add($"dòng {c.Dong}: câu trắc nghiệm #{c.CauHoiId} chưa đủ 2 đáp án");
                 else
                     dsCau.Add(new CauHoiDeThi { CauHoiId = c.CauHoiId, Diem = Math.Round(c.Diem ?? ch.DiemMacDinh, 2) });
@@ -996,7 +1039,7 @@ public class DeThiController : Controller
 
             if (loiDe.Count > 0)
             {
-                errors.AddRange(loiDe.Select(l => $"Đề {deThi.MaDeThi} (sheet CauHoiDeThi, {l})"));
+                errors.AddRange(loiDe.Select(l => $"Đề {deThi.MaDeThi} ({nguonCau}, {l})"));
                 continue;
             }
             if (maDaCo.Contains(khoa))
@@ -1028,29 +1071,71 @@ public class DeThiController : Controller
         }
 
         var added = await _deThiService.ImportDeThiAsync(themMoi);
-        var tb = $"Nhập Excel thành công: thêm {added} đề thi ({themMoi.Sum(d => d.CauHois.Count)} câu)";
+        var tb = $"Nhập file thành công: thêm {added} đề thi ({themMoi.Sum(d => d.CauHois.Count)} câu)";
         if (boQua.Count > 0) tb += $", bỏ qua {boQua.Count} đề đã có ({string.Join(", ", boQua)})";
         if (lechDiem.Count > 0) tb += $". Lưu ý: tổng điểm các câu chưa khớp tổng điểm đề ở: {string.Join(", ", lechDiem)}";
         TempData["success"] = tb;
         return RedirectToAction("Index");
     }
 
-    public async Task<IActionResult> DownloadTemplate()
+    // Đọc hai sheet DeThi và CauHoiDeThi thành bảng chữ: phần tử 0 là dòng 1 (tiêu đề)
+    private static (List<string[]> BangDe, List<string[]>? BangCau) DocBangDeThiExcel(Stream stream)
+    {
+        using var workbook = new XLWorkbook(stream);
+        var sheetDe = workbook.Worksheets.FirstOrDefault(w => ChuanHoa(w.Name) == "dethi") ?? workbook.Worksheet(1);
+        var sheetCau = workbook.Worksheets.FirstOrDefault(w => ChuanHoa(w.Name) == "cauhoidethi")
+                       ?? (workbook.Worksheets.Count >= 2 ? workbook.Worksheet(2) : null);
+
+        static List<string[]> Doc(IXLWorksheet sheet)
+        {
+            var lastRow = sheet.LastRowUsed()?.RowNumber() ?? 0;
+            var lastCol = sheet.LastColumnUsed()?.ColumnNumber() ?? 0;
+            return Enumerable.Range(1, lastRow)
+                .Select(r => Enumerable.Range(1, lastCol).Select(c => sheet.Cell(r, c).GetFormattedString()).ToArray())
+                .ToList();
+        }
+        return (Doc(sheetDe), sheetCau == null ? null : Doc(sheetCau));
+    }
+
+    // format = "word" tải mẫu .docx, còn lại tải mẫu .xlsx
+    public async Task<IActionResult> DownloadTemplate(string? format)
     {
         var monHocs = (await _danhMucCauHoiService.GetAllMonHocAsync()).ToList();
         var tenMon = monHocs.ToDictionary(m => m.Id, m => m.MaMonHoc);
         var cauHois = await _deThiService.GetCauHoiTheoIdsAsync(
             (await _cauHoiService.GetAllCauHoiAsync()).Select(c => c.Id));
+        var cauTraCuu = cauHois.OrderBy(c => tenMon.GetValueOrDefault(c.MonHocId)).ThenBy(c => c.Id).ToList();
+
+        var mucDos = await _mucDoService.LayDanhSachAsync();
+
+        // Dữ liệu ví dụ dùng chung cho hai loại file mẫu
+        string[] hDe = { "Mã đề thi", "Tên đề thi", "Mã môn học", "Loại đề", "Thời lượng (phút)", "Tổng điểm" };
+        var cauMau = cauHois.Where(c => c.LoaiCauHoi == 1 && c.SoDapAn >= 2).Take(2).ToList();
+        var monMau = cauMau.Count > 0 ? tenMon.GetValueOrDefault(cauMau[0].MonHocId, "") : monHocs.FirstOrDefault()?.MaMonHoc ?? "";
+        object[] dongDe = { "MAU-01", "Đề thi mẫu (xóa dòng này trước khi nhập)", monMau, "Trắc nghiệm", 30, 10 };
+        string[] hCau = { "Mã đề thi", "Mã câu hỏi", "Điểm" };
+        string[] hRef = { "Mã câu hỏi", "Mã môn học", "Loại câu", "Mức độ", "Điểm mặc định", "Số đáp án", "Nội dung" };
+
+        if (format == "word")
+        {
+            var bangDe = new List<string[]> { hDe, dongDe.Select(x => x.ToString()!).ToArray() };
+            var bangCau = cauMau.Select(c => new[] { "MAU-01", c.Id.ToString(), "5" }).Prepend(hCau).ToList();
+            var thamKhao = cauTraCuu.Select(c => new[]
+            {
+                c.Id.ToString(), tenMon.GetValueOrDefault(c.MonHocId, ""), CauHoiLabel.TenLoaiCauHoi(c.LoaiCauHoi),
+                mucDos.Ten(c.MucDo), c.DiemMacDinh.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                c.SoDapAn.ToString(), c.NoiDung
+            }).Prepend(hRef).ToList();
+            return File(DeThiWordFile.TaoFileMau(bangDe, bangCau, thamKhao),
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                "MauNhapDeThi.docx");
+        }
 
         using var workbook = new XLWorkbook();
 
         // Sheet 1: thông tin đề
         var de = workbook.Worksheets.Add("DeThi");
-        string[] hDe = { "Mã đề thi", "Tên đề thi", "Mã môn học", "Loại đề", "Thời lượng (phút)", "Tổng điểm" };
         for (var i = 0; i < hDe.Length; i++) de.Cell(1, i + 1).Value = hDe[i];
-        var cauMau = cauHois.Where(c => c.LoaiCauHoi == 1 && c.SoDapAn >= 2).Take(2).ToList();
-        var monMau = cauMau.Count > 0 ? tenMon.GetValueOrDefault(cauMau[0].MonHocId, "") : monHocs.FirstOrDefault()?.MaMonHoc ?? "";
-        object[] dongDe = { "MAU-01", "Đề thi mẫu (xóa dòng này trước khi nhập)", monMau, "Trắc nghiệm", 30, 10 };
         for (var i = 0; i < dongDe.Length; i++) de.Cell(2, i + 1).Value = XLCellValue.FromObject(dongDe[i]);
         de.Range("D2:D1000").CreateDataValidation().List("\"Trắc nghiệm,Tự luận,Kết hợp\"");
         de.Column(1).Style.NumberFormat.Format = "@";
@@ -1060,7 +1145,6 @@ public class DeThiController : Controller
 
         // Sheet 2: câu hỏi của từng đề (thứ tự dòng = thứ tự câu trong đề)
         var cau = workbook.Worksheets.Add("CauHoiDeThi");
-        string[] hCau = { "Mã đề thi", "Mã câu hỏi", "Điểm" };
         for (var i = 0; i < hCau.Length; i++) cau.Cell(1, i + 1).Value = hCau[i];
         for (var i = 0; i < cauMau.Count; i++)
         {
@@ -1074,15 +1158,14 @@ public class DeThiController : Controller
 
         // Sheet 3: tham khảo câu hỏi trong ngân hàng
         var refCau = workbook.Worksheets.Add("DanhSachCauHoi");
-        string[] hRef = { "Mã câu hỏi", "Mã môn học", "Loại câu", "Mức độ", "Điểm mặc định", "Số đáp án", "Nội dung" };
         for (var i = 0; i < hRef.Length; i++) refCau.Cell(1, i + 1).Value = hRef[i];
         var r = 2;
-        foreach (var c in cauHois.OrderBy(c => tenMon.GetValueOrDefault(c.MonHocId)).ThenBy(c => c.Id))
+        foreach (var c in cauTraCuu)
         {
             refCau.Cell(r, 1).Value = c.Id;
             refCau.Cell(r, 2).Value = tenMon.GetValueOrDefault(c.MonHocId, "");
             refCau.Cell(r, 3).Value = CauHoiLabel.TenLoaiCauHoi(c.LoaiCauHoi);
-            refCau.Cell(r, 4).Value = CauHoiLabel.TenMucDo(c.MucDo);
+            refCau.Cell(r, 4).Value = mucDos.Ten(c.MucDo);
             refCau.Cell(r, 5).Value = c.DiemMacDinh;
             refCau.Cell(r, 6).Value = c.SoDapAn;
             refCau.Cell(r, 7).Value = c.NoiDung;
@@ -1200,6 +1283,7 @@ public class DeThiController : Controller
         var cauHois = await _deThiService.GetCauHoiTheoMonHocAsync(monHocId);
         var nodes = await _danhMucCauHoiService.GetDanhMucTreeAsync();
         var cay = nodes.ToDictionary(n => n.DanhMuc.Id);
+        var mucDos = await _mucDoService.LayDanhSachAsync();
         var data = cauHois.Select(c => new
         {
             c.Id,
@@ -1209,7 +1293,8 @@ public class DeThiController : Controller
             c.LoaiCauHoi,
             TenLoaiCauHoi = CauHoiLabel.TenLoaiCauHoi(c.LoaiCauHoi),
             c.MucDo,
-            TenMucDo = CauHoiLabel.TenMucDo(c.MucDo),
+            TenMucDo = mucDos.Ten(c.MucDo),
+            MauMucDo = mucDos.Mau(c.MucDo),
             c.DiemMacDinh,
             c.CoHinhAnh,
             c.SoDapAn

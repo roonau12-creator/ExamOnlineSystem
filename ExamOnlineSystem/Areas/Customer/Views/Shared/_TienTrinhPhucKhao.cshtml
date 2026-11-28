@@ -1,0 +1,41 @@
+@model PhucKhaoSinhVienVM
+@* Trạng thái và tiến trình một đơn phúc khảo, phía sinh viên *@
+@{
+    var xong = !PhucKhao.DangMo(Model.TrangThai);
+    // Mỗi bước: tên, thời điểm, đã qua hay chưa
+    var cacBuoc = new (string Ten, DateTime? Luc, bool DaQua)[]
+    {
+        ("Đã gửi", Model.NgayGui, true),
+        ("Tiếp nhận, chấm lại", Model.NgayTiepNhan, xong || Model.TrangThai != PhucKhao.ChoXuLy),
+        ("Chờ phê duyệt", Model.NgayDeXuat, xong || Model.TrangThai == PhucKhao.ChoPheDuyet),
+        ("Có kết quả", Model.NgayXuLy, xong)
+    };
+    var buocHienTai = Array.FindIndex(cacBuoc, b => !b.DaQua);
+}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+    <span class="@HienThiCong.LopPhucKhao(Model.TrangThai)">@PhucKhao.TenTrangThai(Model.TrangThai)</span>
+    @if (xong && Model.DiemTruoc != null)
+    {
+        <span class="small tabular">Điểm @Model.DiemTruoc.Value.ToString("0.##") → <strong>@Model.DiemSau?.ToString("0.##")</strong></span>
+    }
+</div>
+<ol class="sp-steps mb-3" aria-label="Tiến trình phúc khảo">
+    @for (var i = 0; i < cacBuoc.Length; i++)
+    {
+        var b = cacBuoc[i];
+        <li class="sp-step @(b.DaQua ? "done" : i == buocHienTai ? "current" : "")" aria-current="@(i == buocHienTai ? "step" : null)">
+            <span class="dot" aria-hidden="true">@if (b.DaQua) { <i class="bi bi-check-lg"></i> } else { @(i + 1) }</span>
+            @b.Ten
+            <span class="visually-hidden">: @(b.DaQua ? "đã qua" : "chưa tới")</span>
+            @if (b.DaQua && b.Luc != null)
+            {
+                <small>@b.Luc.Value.ToLocalTime().ToString("dd/MM HH:mm")</small>
+            }
+        </li>
+    }
+</ol>
+<div class="small text-muted" style="white-space: pre-line"><strong class="text-body">Lý do:</strong> @Model.LyDo</div>
+@if (Model.PhanHoi != null)
+{
+    <div class="small mt-1" style="white-space: pre-line"><strong>Phản hồi:</strong> @Model.PhanHoi</div>
+}

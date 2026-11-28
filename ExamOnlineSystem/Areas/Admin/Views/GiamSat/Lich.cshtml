@@ -1,0 +1,131 @@
+@using ExamOnlineSystem.Areas.Admin.Models
+@model GiamSatLichVM
+@{
+    var lt = Model.LichThi;
+    ViewData["Title"] = "Giám sát · " + lt.TenLichThi;
+    var batDau = DateTime.SpecifyKind(lt.ThoiGianBatDau, DateTimeKind.Utc).ToLocalTime();
+    var ketThuc = DateTime.SpecifyKind(lt.ThoiGianKetThuc, DateTimeKind.Utc).ToLocalTime();
+    var oLoc = new (string Ma, string Ten, string Mau)[]
+    {
+        ("tat-ca", "Tất cả", ""),
+        ("dang-lam", "Đang làm", "text-success"),
+        ("mat-ket-noi", "Mất kết nối", "text-danger"),
+        ("chua-vao", "Chưa vào thi", ""),
+        ("da-xong", "Đã nộp / hết giờ", ""),
+        ("dinh-chi", "Đình chỉ", "text-danger"),
+        ("bat-thuong", "Có bất thường", "text-warning-emphasis")
+    };
+}
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+    <div>
+        <a asp-action="Index" class="small text-decoration-none"><i class="bi bi-arrow-left"></i> Giám sát thi</a>
+        <h3 class="text-black-50 mb-0"><i class="bi bi-eye"></i> @lt.TenLichThi</h3>
+        <div class="small text-muted">@batDau.ToString("dd/MM/yyyy HH:mm") – @ketThuc.ToString("dd/MM/yyyy HH:mm")
+            @if (lt.GiamSatWebcam)
+            {
+                <span class="badge text-bg-light border ms-1"><i class="bi bi-camera-video"></i> webcam mỗi @lt.PhutChupAnh phút</span>
+            }
+        </div>
+    </div>
+    <div class="d-flex flex-wrap align-items-center gap-2">
+        <span id="gsCapNhat" class="small text-muted" role="status">Đang tải...</span>
+        <button type="button" id="gsLamMoi" class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-clockwise"></i> Làm mới</button>
+        <a asp-controller="LichThi" asp-action="Details" asp-route-id="@lt.Id" class="btn btn-sm btn-outline-primary">Chi tiết lịch thi</a>
+        @if (Model.QuanLy && lt.GiamSatWebcam)
+        {
+            <form asp-action="XoaAnh" asp-route-id="@lt.Id" method="post" id="frmXoaAnh">
+                <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i> Xóa ảnh webcam</button>
+            </form>
+        }
+    </div>
+</div>
+
+@if (!Model.PhamVi.Duoc)
+{
+    <div class="alert alert-info py-2 small">Bạn chỉ được xem. Nhắc nhở, đình chỉ, cộng giờ và xem nhật ký dành cho giám thị được phân công, giảng viên phụ trách và cán bộ quản lý thi.</div>
+}
+else if (Model.PhamVi.PhongThiId != null)
+{
+    <div class="alert alert-info py-2 small">Bạn được phân công một phòng: chỉ thao tác được với thí sinh phòng đó và thí sinh chưa xếp phòng.</div>
+}
+
+<div class="row row-cols-2 row-cols-md-4 row-cols-xl-7 g-2 mb-3" id="gsTongHop">
+    @foreach (var o in oLoc)
+    {
+        <div class="col">
+            <button type="button" class="card w-100 h-100 text-start gs-o @(o.Ma == "tat-ca" ? "active" : "")" data-loc="@o.Ma">
+                <span class="card-body py-2 d-block">
+                    <span class="d-block small text-muted">@o.Ten</span>
+                    <span class="d-block fs-4 fw-bold @o.Mau" data-so="@o.Ma">–</span>
+                </span>
+            </button>
+        </div>
+    }
+</div>
+
+<div class="row g-2 mb-2">
+    @if (Model.Phongs.Count > 0)
+    {
+        <div class="col-sm-4 col-lg-3">
+            <label for="gsPhong" class="visually-hidden">Phòng thi</label>
+            <select id="gsPhong" class="form-select form-select-sm">
+                <option value="">Tất cả phòng</option>
+                @foreach (var p in Model.Phongs)
+                {
+                    <option value="@p.Id" selected="@(p.Id == Model.PhamVi.PhongThiId)">Phòng @p.MaPhong</option>
+                }
+            </select>
+        </div>
+    }
+    <div class="col-sm-5 col-lg-4">
+        <label for="gsTim" class="visually-hidden">Tìm thí sinh</label>
+        <input type="search" id="gsTim" class="form-control form-control-sm" placeholder="Tìm theo tên, mã sinh viên, số báo danh" />
+    </div>
+</div>
+
+<div class="card shadow-sm mb-3">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small" id="gsBang">
+            <thead class="table-light">
+                <tr>
+                    <th>Thí sinh</th>
+                    <th>Trạng thái</th>
+                    <th style="min-width: 110px">Tiến độ</th>
+                    <th>Còn lại</th>
+                    <th>Đăng nhập / vào thi</th>
+                    <th>Kết nối</th>
+                    @if (lt.GiamSatWebcam)
+                    {
+                        <th>Ảnh mới nhất</th>
+                    }
+                    <th class="text-center">Bất thường</th>
+                    <th class="text-end">Thao tác</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card shadow-sm">
+    <div class="card-header bg-white"><h5 class="mb-0"><i class="bi bi-exclamation-triangle"></i> Cảnh báo vi phạm mới nhất</h5></div>
+    <ul class="list-group list-group-flush small" id="gsSuKien" style="max-height: 360px; overflow-y: auto">
+        <li class="list-group-item text-muted">Đang tải...</li>
+    </ul>
+</div>
+
+<partial name="_ThaoTac" />
+
+<style>
+    .gs-o { cursor: pointer; }
+    .gs-o.active { border-color: #0d6efd; box-shadow: 0 0 0 .15rem rgba(13,110,253,.25); }
+    .gs-anh { width: 72px; height: 54px; object-fit: cover; border-radius: 4px; }
+</style>
+
+@section Scripts {
+    <script src="~/js/giamsat-chung.js" asp-append-version="true"></script>
+    <script src="~/js/giamsat.js" asp-append-version="true"></script>
+    <script>
+        theoDoiLich({ lichThiId: @lt.Id, coCamera: @(lt.GiamSatWebcam ? "true" : "false") });
+    </script>
+}

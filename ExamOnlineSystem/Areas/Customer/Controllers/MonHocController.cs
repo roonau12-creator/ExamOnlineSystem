@@ -9,7 +9,7 @@ namespace ExamOnlineSystem.Areas.Customer.Controllers;
 
 // Danh sách môn học của sinh viên đang đăng nhập (không nhận id từ URL)
 [Area("Customer")]
-[Authorize(Roles = SD.Role_Student)]
+[Authorize(Policy = Quyen.DuThi)]
 public class MonHocController : Controller
 {
     private readonly ISinhVienService _sinhVienService;

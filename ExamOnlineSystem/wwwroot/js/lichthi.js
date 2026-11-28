@@ -20,7 +20,7 @@ $(function () {
         return Math.max(phut, 0) + " phút";
     }
 
-    var mauTrangThai = { "Sắp diễn ra": "info", "Đang diễn ra": "success", "Đã kết thúc": "secondary" };
+    var mauTrangThai = { "Sắp diễn ra": "info", "Đang diễn ra": "success", "Đã kết thúc": "secondary", "Nháp": "warning", "Đã hủy": "danger" };
 
     // Lọc đúng nguyên giá trị của cột (không lọc theo chuỗi con)
     function locCot(cot, giaTri) {
@@ -45,6 +45,9 @@ $(function () {
             {
                 data: "maDeThi",
                 render: function (d, type, row) {
+                    if (type === "display" && $table.data("xem-de") !== true) {
+                        return escapeHtml(d); // không có quyền xem đề thì chỉ hiện mã đề
+                    }
                     return type === "display"
                         ? '<a href="/Admin/DeThi/Details/' + row.deThiId + '" title="' + escapeHtml(row.tenDeThi) + '">' + escapeHtml(d) + '</a>'
                         : d;
@@ -67,7 +70,15 @@ $(function () {
                 }
             },
             { data: "thoiLuong", className: "text-center", render: function (d, type) { return type === "display" ? d + " phút" : d; } },
-            { data: "lops", render: text },
+            {
+                data: "lops",
+                render: function (d, type, row) {
+                    if (type !== "display") {
+                        return d;
+                    }
+                    return escapeHtml(d) + (row.phongs ? '<div class="small text-muted"><i class="bi bi-door-open"></i> ' + escapeHtml(row.phongs) + '</div>' : '');
+                }
+            },
             { data: "soSinhVien", className: "text-center" },
             {
                 data: "trangThai",
@@ -92,9 +103,15 @@ $(function () {
                 render: function (id, type, row) {
                     var chiTiet = '<a href="/Admin/LichThi/Details/' + id + '" class="btn btn-sm btn-outline-secondary"' +
                                   ' title="Xem chi tiết lịch thi"><i class="bi bi-eye"></i> Chi tiết</a>';
-                    if (row.trangThai === "Đã kết thúc") {
+                    var nutXoa = '<button type="button" class="btn btn-sm btn-outline-danger btn-delete"' +
+                                 ' data-id="' + id + '" title="Xóa lịch thi"><i class="bi bi-trash3"></i> Xóa</button>';
+                    // Đã hủy: không sửa được (khôi phục ở trang chi tiết) nhưng xóa được
+                    if (row.trangThai === "Đã hủy" && $table.data("duoc-sua") === true) {
+                        return '<div class="d-flex flex-column gap-1">' + chiTiet + nutXoa + '</div>';
+                    }
+                    if (row.trangThai === "Đã kết thúc" || $table.data("duoc-sua") !== true) {
                         return '<div class="d-flex flex-column gap-1">' + chiTiet +
-                               '<span class="text-muted" title="Lịch thi đã kết thúc"><i class="bi bi-lock-fill"></i></span></div>';
+                               '<span class="text-muted" title="Không chỉnh sửa được"><i class="bi bi-lock-fill"></i></span></div>';
                     }
                     if (row.trangThai === "Đang diễn ra") {
                         return '<div class="d-flex flex-column gap-1">' + chiTiet +
@@ -102,13 +119,11 @@ $(function () {
                                ' title="Đang diễn ra: chỉ sửa tên, ghi chú, kéo dài giờ kết thúc">' +
                                '<i class="bi bi-pencil-square"></i> Sửa</a></div>';
                     }
-                    // Sắp diễn ra: hiển thị nút Chi tiết, Sửa và Xóa
+                    // Nháp, sắp diễn ra: Chi tiết, Sửa và Xóa
                     return '<div class="d-flex flex-column gap-1">' + chiTiet +
                            '<a href="/Admin/LichThi/Edit/' + id + '" class="btn btn-sm btn-outline-primary"' +
                            ' title="Chỉnh sửa lịch thi"><i class="bi bi-pencil-square"></i> Sửa</a>' +
-                           '<button type="button" class="btn btn-sm btn-outline-danger btn-delete"' +
-                           ' data-id="' + id + '" title="Xóa lịch thi"><i class="bi bi-trash3"></i> Xóa</button>' +
-                           '</div>';
+                           nutXoa + '</div>';
                 }
             }
         ],

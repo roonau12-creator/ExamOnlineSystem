@@ -2,59 +2,67 @@
 @using Microsoft.AspNetCore.Identity
 @inject UserManager<ApplicationUser> UserManager
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="vi" class="trang-quan-tri">
 <head>
     <meta charset="utf-8"/>
     <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+@* Đặt chế độ sáng/tối trước khi vẽ trang để không bị nháy *@
+    <script>try { var t = localStorage.getItem("ax-theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"); document.documentElement.setAttribute("data-bs-theme", t); } catch (e) { }</script>
     <title>@ViewData["Title"] - Quản trị - ExamOnlineSystem</title>
     <script type="importmap"></script>
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css"/>
     <link rel="stylesheet" href="~/lib/bootstrap-icons/font/bootstrap-icons.min.css"/>
     <link rel="stylesheet" href="~/lib/toastr/toastr.min.css"/>
     <link rel="stylesheet" href="~/lib/datatables/dataTables.bootstrap5.min.css"/>
+    <link rel="stylesheet" href="~/lib/quill/quill.core.css"/>
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true"/>
     <link rel="stylesheet" href="~/ExamOnlineSystem.styles.css" asp-append-version="true"/>
+    <link rel="preconnect" href="https://fonts.googleapis.com"/>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap"/>
+    <link rel="stylesheet" href="~/css/astryx.css" asp-append-version="true"/>
 </head>
-<body class="d-flex flex-column min-vh-100" style="background-color: #f5f5f5;">
+<body class="d-flex flex-column min-vh-100">
 @{
     var nguoiDung = await UserManager.GetUserAsync(User);
     var hoTen = !string.IsNullOrWhiteSpace(nguoiDung?.HoTen) ? nguoiDung!.HoTen : (User.Identity?.Name ?? "Người dùng");
     var chuCai = hoTen.Split(' ', StringSplitOptions.RemoveEmptyEntries).LastOrDefault()?.Substring(0, 1).ToUpper() ?? "?";
-    var vaiTro = User.IsInRole(SD.Role_Admin) ? "Quản trị viên"
-               : User.IsInRole(SD.Role_Teacher) ? "Giảng viên"
-               : User.IsInRole(SD.Role_Student) ? "Sinh viên" : "";
+    var vaiTro = string.Join(", ", VaiTroLabel.TatCa.Where(User.IsInRole).Select(VaiTroLabel.Ten));
 }
 
-<nav class="navbar navbar-dark bg-primary border-bottom border-warning border-3 sticky-top">
+<nav class="navbar ax-topbar sticky-top">
     <div class="container-fluid px-3">
         <div class="d-flex align-items-center gap-2">
             @* Nút mở menu trái trên màn hình nhỏ *@
-            <button class="btn btn-outline-light btn-sm d-lg-none" type="button"
+            <button class="btn btn-outline-secondary btn-sm d-lg-none" type="button"
                     data-bs-toggle="offcanvas" data-bs-target="#adminSidebar" aria-controls="adminSidebar" aria-label="Mở menu">
                 <i class="bi bi-list"></i>
             </button>
             <a class="navbar-brand d-flex align-items-center gap-2" asp-area="Customer" asp-controller="Home" asp-action="Index">
-                <span class="d-inline-flex align-items-center justify-content-center rounded-circle bg-warning text-primary"
-                      style="width:36px;height:36px"><i class="bi bi-mortarboard-fill"></i></span>
+                <span class="ax-logo">
+                      <i class="bi bi-mortarboard-fill"></i></span>
                 <span class="lh-sm">
-                    <small class="d-block text-uppercase text-white-50" style="font-size:11px">Trang quản trị</small>
+                    <small class="d-block ax-sub" style="font-size:11px">Trang quản trị</small>
                     <span class="fw-semibold">ExamOnlineSystem</span>
                 </span>
             </a>
         </div>
 
+        <button type="button" class="ax-theme-btn ms-auto me-2" data-ax-theme-toggle aria-label="Chuyển sang chế độ tối" title="Chuyển sang chế độ tối"><i class="bi bi-moon-stars-fill"></i><i class="bi bi-sun-fill"></i></button>
         <div class="dropdown">
-            <a class="nav-link dropdown-toggle d-flex align-items-center gap-2 text-white" href="#" role="button"
+            <a class="nav-link dropdown-toggle d-flex align-items-center gap-2 text-body text-decoration-none" href="#" role="button"
                data-bs-toggle="dropdown" aria-expanded="false">
-                <span class="d-inline-flex align-items-center justify-content-center rounded-circle bg-warning text-dark fw-bold small"
-                      style="width:32px;height:32px">@chuCai</span>
+                <span class="ax-avatar">
+                      @chuCai</span>
                 <span class="lh-sm d-none d-sm-inline">
-                    <span class="d-block">@hoTen</span>
-                    <small class="text-white-50">@vaiTro</small>
+                    <span class="d-block fw-semibold">@hoTen</span>
+                    <small class="ax-sub">@vaiTro</small>
                 </span>
             </a>
             <ul class="dropdown-menu dropdown-menu-end">
                 <li><a class="dropdown-item" asp-area="Customer" asp-controller="Home" asp-action="Index"><i class="bi bi-house me-2"></i>Về trang chủ</a></li>
+                <li><a class="dropdown-item" asp-area="Identity" asp-controller="Account" asp-action="Profile"><i class="bi bi-person-vcard me-2"></i>Hồ sơ cá nhân</a></li>
+                <li><a class="dropdown-item" asp-area="Identity" asp-controller="Account" asp-action="ChangePassword"><i class="bi bi-shield-lock me-2"></i>Đổi mật khẩu</a></li>
                 <li><hr class="dropdown-divider" /></li>
                 <li>
                     <form asp-area="Identity" asp-controller="Account" asp-action="Logout" method="post">
@@ -68,11 +76,11 @@
 
 <div class="d-flex flex-grow-1">
     @* Màn hình lớn: menu cố định bên trái. Màn hình nhỏ: menu trượt (offcanvas). *@
-    <aside class="offcanvas-lg offcanvas-start bg-dark" tabindex="-1" id="adminSidebar" aria-labelledby="adminSidebarLabel"
+    <aside class="offcanvas-lg offcanvas-start ax-sidebar" tabindex="-1" id="adminSidebar" aria-labelledby="adminSidebarLabel"
            style="width:240px">
-        <div class="offcanvas-header border-bottom border-secondary">
-            <h5 class="offcanvas-title text-white" id="adminSidebarLabel">Menu quản trị</h5>
-            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" data-bs-target="#adminSidebar" aria-label="Đóng"></button>
+        <div class="offcanvas-header border-bottom">
+            <h5 class="offcanvas-title" id="adminSidebarLabel">Menu quản trị</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="offcanvas" data-bs-target="#adminSidebar" aria-label="Đóng"></button>
         </div>
         <div class="offcanvas-body p-0">
             <partial name="_AdminSideBarNav" />
@@ -84,7 +92,7 @@
     </main>
 </div>
 
-<footer class="bg-primary text-white-50 border-top border-warning border-3 small">
+<footer class="ax-footer small">
     <div class="container-fluid px-4 py-2 d-flex flex-column flex-md-row justify-content-between">
         <span>© @DateTime.Now.Year ExamOnlineSystem. Bảo lưu mọi quyền.</span>
         <span>Phiên bản 1.0.0</span>
@@ -98,6 +106,7 @@
 <script src="~/lib/datatables/dataTables.min.js"></script>
 <script src="~/lib/datatables/dataTables.bootstrap5.min.js"></script>
 <script src="~/js/site.js" asp-append-version="true"></script>
+<script src="~/js/theme.js" asp-append-version="true"></script>
 <partial name="_Notification" />
 @await RenderSectionAsync("Scripts", required: false)
 </body>

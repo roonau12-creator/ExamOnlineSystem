@@ -57,11 +57,11 @@ $(function () {
 
     // Dựng lại một dòng kết quả từ dữ liệu Ajax (khớp với bản dựng phía máy chủ)
     function taoDong(sv, stt) {
-        var ketQua = sv.diemHe10 == null ? "chuacham" : (sv.diemHe10 >= 5 ? "dat" : "khongdat");
+        var ketQua = sv.diemHe10 == null ? "chuacham" : (sv.dat ? "dat" : "khongdat");
         var he10 = sv.diemHe10 == null
             ? '<span class="text-muted">—</span>'
             : '<span class="badge text-bg-' + sv.mauXepLoai + '">' + soThapPhan(sv.diemHe10) + '</span>';
-        var baiLam = sv.lanThiId
+        var baiLam = sv.lanThiId && $("#btnLamMoi").data("xem-bai") === true
             ? '<a href="/Admin/KetQuaThi/BaiLam/' + sv.lanThiId + '" class="btn btn-sm btn-outline-primary"' +
               ' title="Xem bài làm"><i class="bi bi-eye"></i> Xem</a>'
             : '<span class="text-muted">—</span>';

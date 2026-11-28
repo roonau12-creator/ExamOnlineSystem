@@ -99,7 +99,7 @@
                     <dt class="col-sm-4">Học tập</dt>
                     <dd class="col-sm-8 mb-0">
                         @lhpNamNay.Count lớp học phần năm nay ·
-                        @daThi.Count / @Model.LichThis.Count lịch thi có điểm
+                        @daThi.Count / @Model.LichThis.Count(l => !l.DaHuy) lịch thi có điểm
                         @if (daThi.Count > 0)
                         {
                             <span>· ĐTB @daThi.Average(l => l.DiemHe10!.Value).ToString("0.00")</span>
@@ -176,7 +176,7 @@
                                     – @lt.ThoiGianKetThuc.ToLocalTime().ToString("HH:mm")
                                 </td>
                                 <td class="text-center">
-                                    <span class="badge text-bg-@KetQuaLabel.MauTrangThai(lt.TrangThai)">@KetQuaLabel.TenTrangThai(lt.TrangThai)</span>
+                                    <span class="badge text-bg-@(lt.DaHuy ? "danger" : KetQuaLabel.MauTrangThai(lt.TrangThai))">@(lt.DaHuy ? "Đã hủy" : KetQuaLabel.TenTrangThai(lt.TrangThai))</span>
                                     @if (lt.SoLuotThi > 1)
                                     {
                                         <div class="small text-muted">@lt.SoLuotThi lượt</div>

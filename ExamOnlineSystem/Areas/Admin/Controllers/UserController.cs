@@ -38,7 +38,7 @@ public class UserController : Controller
     public async Task<IActionResult> Create()
     {
         await LoadDropdowns();
-        return View(new UserCreateVM { VaiTro = SD.Role_Teacher });
+        return View(new UserCreateVM { VaiTros = { SD.Role_Teacher } });
     }
 
     // POST: /Admin/User/Create
@@ -56,7 +56,7 @@ public class UserController : Controller
             var (success, errors) = await _userService.CreateUserAsync(vm);
             if (success)
             {
-                TempData["success"] = $"Đã tạo tài khoản {vm.Email.Trim()} với vai trò {VaiTroLabel.Ten(vm.VaiTro)}";
+                TempData["success"] = $"Đã tạo tài khoản {vm.Email.Trim()} với vai trò {string.Join(", ", vm.VaiTros.Select(VaiTroLabel.Ten))}";
                 return RedirectToAction(nameof(Index));
             }
 
@@ -131,7 +131,7 @@ public class UserController : Controller
         return View(vm);
     }
 
-    // Dropdown Khoa (0 = không gắn khoa) và Vai trò
+    // Dropdown Khoa (0 = không gắn khoa)
     private async Task LoadDropdowns(int? khoaDangChon = null)
     {
         var khoas = await _khoaService.GetAllKhoaByAsync();
@@ -145,9 +145,6 @@ public class UserController : Controller
             })
             .ToList();
 
-        ViewData["VaiTroSelect"] = VaiTroLabel.TatCa
-            .Select(r => new SelectListItem { Value = r, Text = VaiTroLabel.Ten(r) })
-            .ToList();
     }
 
     #region CALL API
@@ -170,7 +167,11 @@ public class UserController : Controller
                 : string.Join(", ", u.VaiTro.Split(", ").Select(VaiTroLabel.Ten)),
             u.TenKhoa,
             u.DangHoatDong,
-            TrangThai = u.DangHoatDong ? "Đang hoạt động" : "Đã khóa",
+            // Khóa của quản trị viên được ưu tiên hiển thị hơn khóa tạm
+            TrangThai = !u.DangHoatDong ? "Đã khóa" : u.KhoaTamDen > DateTimeOffset.UtcNow ? "Tạm khóa" : "Đang hoạt động",
+            KhoaTamDen = u.DangHoatDong && u.KhoaTamDen > DateTimeOffset.UtcNow
+                ? u.KhoaTamDen.Value.ToLocalTime().ToString("dd/MM/yyyy HH:mm")
+                : "",
             // Hồ sơ nghiệp vụ đang gắn với tài khoản, vd: "SV 2251234567"
             HoSo = u.MaSinhVien != null ? $"SV {u.MaSinhVien}" : u.MaGiaoVien != null ? $"GV {u.MaGiaoVien}" : "",
             NgayTao = u.NgayTao.ToLocalTime().ToString("dd/MM/yyyy"),

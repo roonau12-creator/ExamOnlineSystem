@@ -8,6 +8,14 @@ public class LamBaiVM
     public int LanThiId { get; set; }
     public int LanThu { get; set; }
     public int SoLanThi { get; set; }               // tổng số lượt của sinh viên trong kỳ thi này
+    public bool KiemTraRoiTab { get; set; }
+    public int SoLanCanhBaoRoiTab { get; set; }
+    public int SoLanRoiTab { get; set; }
+    public bool ChanSaoChep { get; set; }
+    public bool YeuCauToanManHinh { get; set; }
+    public bool GiamSatWebcam { get; set; }
+    public int PhutChupAnh { get; set; }
+    public int PhutBuThem { get; set; }             // giám thị cộng thêm
 
     public int LichThiId { get; set; }
     public string TenLichThi { get; set; } = string.Empty;
@@ -25,13 +33,13 @@ public class LamBaiVM
     public int TrangThai { get; set; }              // 0: Đang làm bài, 1: Đã nộp bài, 2: Hết giờ, 3: Đình chỉ
 
     public DateTime ThoiGianBatDau { get; set; }    // UTC - lúc bấm bắt đầu
-    public DateTime HetHan { get; set; }            // UTC - min(bắt đầu + thời lượng, giờ đóng kỳ thi)
+    public DateTime HetHan { get; set; }            // UTC - min(bắt đầu + thời lượng, giờ đóng kỳ thi) + giờ bù
     public DateTime LichThiKetThuc { get; set; }    // UTC - giờ đóng của kỳ thi
 
     public List<CauLamBaiVM> CauHois { get; set; } = new();
 
     // Hết hạn vì kỳ thi đóng sớm hơn thời lượng làm bài (vào thi muộn)
-    public bool BiCatTheoGioDong => HetHan < ThoiGianBatDau.AddMinutes(ThoiLuong);
+    public bool BiCatTheoGioDong => HetHan.AddMinutes(-PhutBuThem) < ThoiGianBatDau.AddMinutes(ThoiLuong);
 
     public int SoCau => CauHois.Count;
     public int SoCauDaLam => CauHois.Count(c => c.DaTraLoi);
@@ -76,6 +84,9 @@ public class DapAnLamBaiVM
 // ===== Trang kết quả ngay sau khi nộp bài (/Customer/LamBai/KetQua/{lanThiId}) =====
 public class KetQuaLamBaiVM
 {
+    public double DiemDat { get; set; }             // thang 10
+    public int SoLuotConLai { get; set; }
+    public bool Dat => DiemHe10 >= DiemDat;
     public int LanThiId { get; set; }
     public int LanThu { get; set; }
     public int LichThiId { get; set; }
@@ -98,7 +109,8 @@ public class KetQuaLamBaiVM
 
     // Điểm của lần thi: chỉ có khi bài được chấm xong (đề không có câu tự luận)
     public double? Diem { get; set; }
-    public bool ChoCham => SoCauTuLuan > 0 && Diem == null;
+    public bool DaCongBo { get; set; } // kết quả đã được xác nhận; chưa thì Diem luôn null
+    public string? LyDoDinhChi { get; set; }
 
     public int SoCauBoTrong => SoCau - SoCauDaLam;
     public double? DiemHe10 => QuyDoiDiem.He10(Diem, TongDiem);

@@ -1,5 +1,7 @@
 @using ExamOnlineSystem.Models.ViewModels
+@using ExamOnlineSystem.Utility
 @model CauHoiFormVM
+@inject ExamOnlineSystem.Business.Service.IService.IMucDoKhoService MucDoService
 @* Các trường nhập liệu dùng chung cho Thêm / Sửa câu hỏi (cauhoi-form.js xử lý lọc danh mục và đáp án) *@
 @{
     var danhMucs = ViewData["DanhMucList"] as List<DanhMucCauHoiNode> ?? new();
@@ -36,6 +38,7 @@
         <label asp-for="LoaiCauHoi" class="form-label"></label>
         <select asp-for="LoaiCauHoi" class="form-select">
             <option value="1">Trắc nghiệm</option>
+            <option value="3">Đúng/Sai</option>
             <option value="2">Tự luận</option>
         </select>
         <span asp-validation-for="LoaiCauHoi" class="text-danger"></span>
@@ -43,10 +46,10 @@
     <div class="col-md-4">
         <label asp-for="MucDo" class="form-label"></label>
         <select asp-for="MucDo" class="form-select">
-            <option value="1">Dễ</option>
-            <option value="2">Trung bình</option>
-            <option value="3">Khó</option>
-            <option value="4">Rất khó</option>
+            @foreach (var m in (await MucDoService.LayDanhSachAsync()).TatCa)
+            {
+                <option value="@m.Id">@m.TenMucDo</option>
+            }
         </select>
         <span asp-validation-for="MucDo" class="text-danger"></span>
     </div>
@@ -83,7 +86,11 @@
 
 <div class="mb-3">
     <label asp-for="NoiDung" class="form-label"></label>
+    @* cauhoi-form.js ẩn textarea và dùng trình soạn thảo Quill; không tải được Quill thì vẫn nhập bằng textarea *@
     <textarea asp-for="NoiDung" class="form-control" rows="4" placeholder="Nhập nội dung câu hỏi"></textarea>
+    <div id="khungSoanNoiDung" class="d-none">
+        <div id="editorNoiDung">@Html.Raw(NoiDungCauHoi.ThanhHtml(Model.NoiDung))</div>
+    </div>
     <span asp-validation-for="NoiDung" class="text-danger"></span>
 </div>
 
@@ -110,6 +117,20 @@
         </div>
     }
 </div>
+
+@* Câu đúng/sai: chỉ chọn đáp án đúng *@
+<fieldset id="khungDungSai" class="mb-3 d-none">
+    <legend class="form-label fs-6">Đáp án đúng</legend>
+    <div class="form-check form-check-inline">
+        <input class="form-check-input" type="radio" name="DapAnDungSai" id="dsDung" value="true" checked="@(Model.DapAnDungSai == true)" />
+        <label class="form-check-label" for="dsDung">Đúng</label>
+    </div>
+    <div class="form-check form-check-inline">
+        <input class="form-check-input" type="radio" name="DapAnDungSai" id="dsSai" value="false" checked="@(Model.DapAnDungSai == false)" />
+        <label class="form-check-label" for="dsSai">Sai</label>
+    </div>
+    <div><span asp-validation-for="DapAnDungSai" class="text-danger small"></span></div>
+</fieldset>
 
 @* Đáp án: chỉ hiện với câu trắc nghiệm *@
 <div id="khungDapAn" class="mb-3">

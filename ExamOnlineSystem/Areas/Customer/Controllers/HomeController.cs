@@ -1,31 +1,35 @@
-using System.Security.Claims;
 using ExamOnlineSystem.Business.Service.IService;
 using ExamOnlineSystem.Utility;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace ExamOnlineSystem.Areas.Customer.Controllers;
 
 [Area("Customer")]
-public class HomeController : Controller
+public class HomeController : SinhVienControllerBase
 {
-    private readonly ISinhVienService _sinhVienService;
-
-    public HomeController(ISinhVienService sinhVienService)
+    public HomeController(ISinhVienService sinhVienService) : base(sinhVienService)
     {
-        _sinhVienService = sinhVienService;
     }
 
-    // Trang chủ: sinh viên thấy dashboard của mình; người khác thấy trang giới thiệu
+    // Trang chủ: sinh viên thấy bảng điều khiển của mình; người khác thấy trang giới thiệu
     public async Task<IActionResult> Index()
     {
-        if (User.IsInRole(SD.Role_Student))
+        if (User.LaThiSinh())
         {
-            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
-            var sinhVienId = userId == null ? null : await _sinhVienService.GetSinhVienIdByUserIdAsync(userId);
-            var vm = sinhVienId == null ? null : await _sinhVienService.GetSinhVienDetailAsync(sinhVienId.Value);
+            var sinhVienId = await LaySinhVienIdAsync();
+            var vm = sinhVienId == null ? null : await SinhVienService.GetSinhVienDetailAsync(sinhVienId.Value, choSinhVien: true);
             return View("DashboardSinhVien", vm);
         }
 
         return View();
     }
+
+    // GET: /Customer/Home/CaiDat – tùy chọn giao diện (lưu trên trình duyệt)
+    [Authorize(Policy = Quyen.DuThi)]
+    public IActionResult CaiDat() => View();
+
+    // GET: /Customer/Home/TroGiup – câu hỏi thường gặp và liên hệ hỗ trợ
+    [Authorize(Policy = Quyen.DuThi)]
+    public IActionResult TroGiup() => View();
 }

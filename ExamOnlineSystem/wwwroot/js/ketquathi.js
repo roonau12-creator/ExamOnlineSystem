@@ -28,7 +28,7 @@ $(function () {
             : '<span class="badge text-bg-' + mauDiem(d) + '">' + d.toFixed(2) + '</span>';
     }
 
-    var mauTrangThai = { "Sắp diễn ra": "info", "Đang diễn ra": "success", "Đã kết thúc": "secondary" };
+    var mauTrangThai = { "Sắp diễn ra": "info", "Đang diễn ra": "success", "Đã kết thúc": "secondary", "Đã hủy": "danger" };
 
     function locCot(cot, giaTri) {
         var regex = giaTri ? "^" + $.fn.dataTable.util.escapeRegex(giaTri) + "$" : "";
@@ -123,7 +123,7 @@ $(function () {
                     return '<div class="d-flex flex-column gap-1">' +
                            '<a href="/Admin/KetQuaThi/Details/' + id + '" class="btn btn-sm btn-outline-primary"' +
                            ' title="Theo dõi kết quả thi"><i class="bi bi-clipboard-data"></i> Theo dõi</a>' +
-                           (row.soCoDiem > 0
+                           (row.soCoDiem > 0 && $table.data("xem-bai") === true
                                ? '<a href="/Admin/KetQuaThi/XuatExcel/' + id + '" class="btn btn-sm btn-outline-success"' +
                                  ' title="Tải bảng điểm Excel"><i class="bi bi-file-earmark-excel"></i> Bảng điểm</a>'
                                : '') +

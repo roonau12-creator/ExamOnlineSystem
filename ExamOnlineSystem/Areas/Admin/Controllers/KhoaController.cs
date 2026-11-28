@@ -4,6 +4,7 @@ using ExamOnlineSystem.Models;
 using ExamOnlineSystem.Utility;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace ExamOnlineSystem.Areas.Admin.Controllers;
 
@@ -235,7 +236,14 @@ public class KhoaController : Controller
         {
             return Json(new { success = false, message = "Lỗi trong khi xóa" });
         }
-        await _khoaService.DeleteKhoaAsync(id.Value);
+        try
+        {
+            await _khoaService.DeleteKhoaAsync(id.Value);
+        }
+        catch (DbUpdateException)
+        {
+            return Json(new { success = false, message = "Không thể xóa khoa: còn dữ liệu liên quan (lịch thi, phân công, câu hỏi, đề thi...). Hãy chuyển hoặc xóa trước." });
+        }
         return Json(new { success = true, message = "Xóa thành công" });
     }
 

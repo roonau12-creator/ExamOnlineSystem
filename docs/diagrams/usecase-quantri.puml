@@ -1,0 +1,54 @@
+@startuml usecase-quantri
+left to right direction
+skinparam shadowing false
+skinparam packageStyle rectangle
+skinparam ranksep 60
+skinparam nodesep 25
+skinparam actorStyle awesome
+skinparam usecase {
+  BackgroundColor #F7F7F7
+  BorderColor #666666
+  ArrowColor #333333
+}
+skinparam note {
+  BackgroundColor #FFFFDD
+  BorderColor #AAAA55
+}
+
+actor "Quản trị viên" as QT
+
+rectangle "Hệ thống thi trực tuyến" {
+  usecase "Đăng nhập"                     as UC1
+  usecase "Quản lý tài khoản"             as UC2
+  usecase "Gán vai trò\n(một hoặc nhiều)" as UC3
+  usecase "Khóa / mở khóa tài khoản"      as UC4
+  usecase "Phân quyền theo vai trò"       as UC5
+  usecase "Khôi phục quyền mặc định"      as UC6
+  usecase "Quản lý khoa, năm học"         as UC7
+  usecase "Quản lý giảng viên"            as UC8
+  usecase "Giám sát bảo mật, chặn IP"     as UC9
+  usecase "Xem người dùng online,\nIP truy cập" as UC10
+
+  QT -- UC1
+  QT -- UC2
+  QT -- UC4
+  QT -- UC5
+  QT -- UC7
+  QT -- UC8
+  QT -- UC9
+  QT -- UC10
+
+  UC2 ..> UC3 : <<include>>
+  UC6 .> UC5 : <<extend>>
+}
+
+note bottom of QT
+  Quản trị viên còn có mọi quyền quản trị
+  của các vai trò khác (trừ làm bài thi).
+end note
+
+note top of UC5
+  Các chức năng trong sơ đồ này chỉ dành cho
+  quản trị viên, không cấp cho vai trò khác được.
+end note
+@enduml

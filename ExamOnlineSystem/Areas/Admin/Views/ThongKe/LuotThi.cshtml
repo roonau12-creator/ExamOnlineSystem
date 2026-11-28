@@ -1,0 +1,229 @@
+@using ExamOnlineSystem.Models.ViewModels
+@model ThongKeLuotThiVM
+@{
+    ViewData["Title"] = "Thống kê số lượt thi";
+
+    var (tenKieu, tenKhoang) = Model.Kieu switch
+    {
+        KieuThongKeTruyCap.Tuan => ("Tuần", $"{Model.Mocs.Count} tuần gần nhất"),
+        KieuThongKeTruyCap.Thang => ("Tháng", $"{Model.Mocs.Count} tháng gần nhất"),
+        KieuThongKeTruyCap.Nam => ("Năm", $"{Model.Mocs.Count} năm gần nhất"),
+        _ => ("Ngày", $"{Model.Mocs.Count} ngày gần nhất")
+    };
+
+    var cacThe = new[]
+    {
+        (Ten: "Hôm nay", Icon: "calendar-day", SoLieu: Model.HomNay),
+        (Ten: "Tuần này", Icon: "calendar-week", SoLieu: Model.TuanNay),
+        (Ten: "Tháng này", Icon: "calendar-month", SoLieu: Model.ThangNay),
+        (Ten: "Năm nay", Icon: "calendar4-range", SoLieu: Model.NamNay)
+    };
+
+    var cacKieu = new[]
+    {
+        (Kieu: KieuThongKeTruyCap.Ngay, Ten: "Theo ngày"),
+        (Kieu: KieuThongKeTruyCap.Tuan, Ten: "Theo tuần"),
+        (Kieu: KieuThongKeTruyCap.Thang, Ten: "Theo tháng"),
+        (Kieu: KieuThongKeTruyCap.Nam, Ten: "Theo năm")
+    };
+}
+
+<style>
+    .lt-bieu-do { position: relative; height: 320px; }
+    .lt-bang { font-variant-numeric: tabular-nums; }
+</style>
+
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+    <div>
+        <h3 class="text-black-50 mb-1"><i class="bi bi-pencil-square"></i> Thống kê số lượt thi</h3>
+        <div class="small text-muted">
+            @if (Model.GhiNhanTuLuc.HasValue)
+            {
+                <span>
+                    Tổng cộng @Model.TongLuotThi.ToString("N0") lượt thi, từ
+                    @Model.GhiNhanTuLuc.Value.ToLocalTime().ToString("dd/MM/yyyy HH:mm") ·
+                </span>
+            }
+            else
+            {
+                <span>Chưa có lượt thi nào ·</span>
+            }
+            cập nhật @Model.CapNhatLuc.ToLocalTime().ToString("dd/MM/yyyy HH:mm")
+        </div>
+        <div class="small text-muted">
+            Mỗi lần sinh viên mở đề làm bài là một lượt thi, tính theo thời điểm bắt đầu làm.
+        </div>
+    </div>
+    <a asp-action="LuotThi" asp-route-kieu="@Model.Kieu" class="btn btn-outline-secondary">
+        <i class="bi bi-arrow-clockwise"></i> Làm mới
+    </a>
+</div>
+
+<div class="row g-3 mb-3">
+    @foreach (var the in cacThe)
+    {
+        <div class="col-6 col-xl-3">
+            <div class="card h-100 shadow-sm">
+                <div class="card-body py-3">
+                    <div class="d-flex justify-content-between align-items-start">
+                        <span class="text-muted small">@the.Ten</span>
+                        <i class="bi bi-@the.Icon text-primary"></i>
+                    </div>
+                    <div class="fs-3 fw-bold lh-1 mt-1">@the.SoLieu.SoLuotThi.ToString("N0")</div>
+                    <div class="small text-muted mt-1">
+                        lượt thi · @the.SoLieu.SoSinhVien.ToString("N0") sinh viên
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+<ul class="nav nav-pills mb-3">
+    @foreach (var k in cacKieu)
+    {
+        <li class="nav-item">
+            <a class="nav-link @(Model.Kieu == k.Kieu ? "active" : "")"
+               aria-current="@(Model.Kieu == k.Kieu ? "page" : null)"
+               asp-action="LuotThi" asp-route-kieu="@k.Kieu">@k.Ten</a>
+        </li>
+    }
+</ul>
+
+<div class="card shadow-sm mb-3">
+    <div class="card-body">
+        <h5 class="card-title mb-1">Lượt thi @tenKhoang</h5>
+        <p class="small text-muted">
+            @Model.TrongKhoang.SoLuotThi.ToString("N0") lượt thi từ
+            @Model.TrongKhoang.SoSinhVien.ToString("N0") sinh viên ·
+            @Model.TrongKhoang.SoDaNop.ToString("N0") đã nộp bài ·
+            @Model.TrongKhoang.SoHetGio.ToString("N0") hết giờ ·
+            @Model.TrongKhoang.SoDinhChi.ToString("N0") đình chỉ ·
+            @Model.TrongKhoang.SoDangLam.ToString("N0") đang làm bài
+        </p>
+
+        @if (Model.TrongKhoang.SoLuotThi == 0)
+        {
+            <p class="text-muted small mb-0">
+                <i class="bi bi-info-circle"></i> Chưa có lượt thi nào trong khoảng thời gian này.
+            </p>
+        }
+        else
+        {
+            <div class="lt-bieu-do">
+                <canvas id="bieu-do-truy-cap" role="img"
+                        data-ten-luot="Lượt thi" data-ten-khach="Sinh viên dự thi"
+                        aria-label="Biểu đồ đường số lượt thi và số sinh viên @tenKhoang; số liệu ở bảng bên dưới"></canvas>
+            </div>
+        }
+    </div>
+</div>
+
+<div class="card shadow-sm mb-3">
+    <div class="card-body">
+        <h5 class="card-title mb-1">Lượt thi theo lịch thi</h5>
+        <p class="small text-muted">Các lịch thi có lượt thi trong @tenKhoang.</p>
+        <div class="table-responsive">
+            <table id="tblLichThiLuotThi" class="table table-sm table-hover align-middle lt-bang" style="width:100%">
+                <thead class="table-light">
+                <tr>
+                    <th>Lịch thi</th>
+                    <th>Môn học</th>
+                    <th>Giờ mở thi</th>
+                    <th class="text-end">Lượt thi</th>
+                    <th class="text-end">Sinh viên</th>
+                    <th class="text-end">Đã nộp</th>
+                    <th class="text-end">Hết giờ</th>
+                    <th class="text-end">Đình chỉ</th>
+                    <th class="text-end">Đang làm</th>
+                </tr>
+                </thead>
+                <tbody>
+                @foreach (var l in Model.LichThis)
+                {
+                    <tr>
+                        <td>
+                            <a asp-controller="KetQuaThi" asp-action="Details" asp-route-id="@l.LichThiId"
+                               class="text-decoration-none">@l.TenLichThi</a>
+                        </td>
+                        <td>@l.TenMonHoc</td>
+                        @* data-order để sắp xếp theo thời gian, không theo chuỗi dd/MM/yyyy *@
+                        <td data-order="@l.BatDauLichThi.Ticks">
+                            @l.BatDauLichThi.ToLocalTime().ToString("dd/MM/yyyy HH:mm")
+                        </td>
+                        <td class="text-end">@l.SoLuotThi</td>
+                        <td class="text-end">@l.SoSinhVien</td>
+                        <td class="text-end">@l.SoDaNop</td>
+                        <td class="text-end">@l.SoHetGio</td>
+                        <td class="text-end">@l.SoDinhChi</td>
+                        <td class="text-end">@l.SoDangLam</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="card shadow-sm">
+    <div class="card-body">
+        <h5 class="card-title">Bảng số liệu theo @tenKieu.ToLower()</h5>
+        <div class="table-responsive">
+            <table class="table table-sm table-hover align-middle mb-0 lt-bang">
+                <thead class="table-light">
+                <tr>
+                    <th>@tenKieu</th>
+                    <th class="text-end">Lượt thi</th>
+                    <th class="text-end">Sinh viên</th>
+                    <th class="text-end">Đã nộp</th>
+                    <th class="text-end">Hết giờ</th>
+                    <th class="text-end">Đình chỉ</th>
+                    <th class="text-end">Đang làm</th>
+                </tr>
+                </thead>
+                <tbody>
+                @* Mới nhất ở trên *@
+                @foreach (var m in Enumerable.Reverse(Model.Mocs))
+                {
+                    <tr class="@(m.LaHienTai ? "table-primary" : "")">
+                        <td>
+                            @m.NhanDayDu
+                            @if (m.LaHienTai)
+                            {
+                                <span class="badge text-bg-primary ms-1">Hiện tại</span>
+                            }
+                        </td>
+                        <td class="text-end">@m.SoLuotThi.ToString("N0")</td>
+                        <td class="text-end">@m.SoSinhVien.ToString("N0")</td>
+                        <td class="text-end">@m.SoDaNop.ToString("N0")</td>
+                        <td class="text-end">@m.SoHetGio.ToString("N0")</td>
+                        <td class="text-end">@m.SoDinhChi.ToString("N0")</td>
+                        <td class="text-end">@m.SoDangLam.ToString("N0")</td>
+                    </tr>
+                }
+                </tbody>
+                <tfoot class="fw-semibold">
+                <tr>
+                    <td>Cả khoảng</td>
+                    <td class="text-end">@Model.TrongKhoang.SoLuotThi.ToString("N0")</td>
+                    <td class="text-end">@Model.TrongKhoang.SoSinhVien.ToString("N0")</td>
+                    <td class="text-end">@Model.TrongKhoang.SoDaNop.ToString("N0")</td>
+                    <td class="text-end">@Model.TrongKhoang.SoHetGio.ToString("N0")</td>
+                    <td class="text-end">@Model.TrongKhoang.SoDinhChi.ToString("N0")</td>
+                    <td class="text-end">@Model.TrongKhoang.SoDangLam.ToString("N0")</td>
+                </tr>
+                </tfoot>
+            </table>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    @* Dùng chung mã vẽ biểu đồ với trang Lượt truy cập *@
+    <script type="application/json" id="du-lieu-truy-cap">
+        @Json.Serialize(Model.Mocs.Select(m => new { m.Nhan, m.NhanPhu, m.NhanDayDu, SoLuot = m.SoLuotThi, SoKhach = m.SoSinhVien }))
+    </script>
+    <script src="~/lib/chartjs/chart.umd.min.js" asp-append-version="true"></script>
+    <script src="~/js/thongke-truycap.js" asp-append-version="true"></script>
+    <script src="~/js/thongke-luotthi.js" asp-append-version="true"></script>
+}

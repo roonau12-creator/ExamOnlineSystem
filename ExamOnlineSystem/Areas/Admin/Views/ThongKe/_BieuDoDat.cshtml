@@ -1,0 +1,44 @@
+@model List<ExamOnlineSystem.Models.ViewModels.NhomKetQuaVM>
+@* Thanh xếp chồng đạt / không đạt theo nhóm. Chiều dài thanh theo số bài có điểm (so với nhóm nhiều nhất);
+   số liệu đầy đủ nằm ở bảng ngay dưới *@
+@{
+    const int SoNhomToiDa = 12;
+    var coDiem = Model.Where(n => n.SoBaiCoDiem > 0).OrderByDescending(n => n.SoBaiCoDiem).ThenBy(n => n.Ten).ToList();
+    var toiDa = coDiem.Count > 0 ? coDiem[0].SoBaiCoDiem : 0;
+    string PhanTram(int so) => (so * 100.0 / toiDa).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "%";
+}
+@if (coDiem.Count == 0)
+{
+    <p class="text-muted mb-0"><i class="bi bi-info-circle"></i> Chưa có bài thi nào có điểm trong phạm vi đang lọc.</p>
+}
+else
+{
+    <div class="bd-chu-giai small mb-3">
+        <span><span class="bd-o bd-dat" aria-hidden="true"></span> Đạt</span>
+        <span><span class="bd-o bd-khong" aria-hidden="true"></span> Không đạt</span>
+    </div>
+    <ul class="list-unstyled mb-0">
+        @foreach (var n in coDiem.Take(SoNhomToiDa))
+        {
+            var moTa = $"{n.Ten}: {n.SoDat} đạt, {n.SoKhongDat} không đạt trên {n.SoBaiCoDiem} bài, tỷ lệ đạt {n.TiLeDat:0.#}%";
+            <li class="bd-dong">
+                <div class="bd-ten small" title="@n.Ten">@n.Ten</div>
+                <div class="bd-ray" role="img" aria-label="@moTa">
+                    @if (n.SoDat > 0)
+                    {
+                        <div class="bd-doan bd-dat" style="width:@PhanTram(n.SoDat)" title="@n.Ten – Đạt: @n.SoDat bài (@($"{n.TiLeDat:0.#}")%)"></div>
+                    }
+                    @if (n.SoKhongDat > 0)
+                    {
+                        <div class="bd-doan bd-khong" style="width:@PhanTram(n.SoKhongDat)" title="@n.Ten – Không đạt: @n.SoKhongDat bài (@($"{100 - n.TiLeDat:0.#}")%)"></div>
+                    }
+                </div>
+                <div class="bd-so small text-nowrap"><strong>@n.SoDat</strong> / @n.SoKhongDat <span class="text-muted">· @($"{n.TiLeDat:0.#}")% đạt</span></div>
+            </li>
+        }
+    </ul>
+    @if (coDiem.Count > SoNhomToiDa)
+    {
+        <div class="small text-muted mt-2">Biểu đồ hiện @SoNhomToiDa nhóm nhiều bài nhất; bảng dưới có đủ @Model.Count nhóm.</div>
+    }
+}

@@ -2,6 +2,7 @@ using ClosedXML.Excel;
 using ExamOnlineSystem.Business.Service.IService;
 using ExamOnlineSystem.Models;
 using ExamOnlineSystem.Models.ViewModels;
+using ExamOnlineSystem.Services;
 using ExamOnlineSystem.Utility;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -10,7 +11,7 @@ using Microsoft.AspNetCore.Mvc.Rendering;
 namespace ExamOnlineSystem.Areas.Admin.Controllers;
 
 [Area("Admin")]
-[Authorize(Roles = SD.Role_Admin + "," + SD.Role_Teacher)]
+[Authorize(Policy = Quyen.CauHoiQuanLy)]
 public class DanhMucCauHoiController : Controller
 {
     private readonly IDanhMucCauHoiService _danhMucCauHoiService;
@@ -163,13 +164,15 @@ public class DanhMucCauHoiController : Controller
     {
         if (file == null || file.Length == 0)
         {
-            ModelState.AddModelError(string.Empty, "Vui lòng chọn file Excel");
+            ModelState.AddModelError(string.Empty, "Vui lòng chọn file Excel hoặc Word");
             return View();
         }
 
-        if (!Path.GetExtension(file.FileName).Equals(".xlsx", StringComparison.OrdinalIgnoreCase))
+        var duoi = Path.GetExtension(file.FileName).ToLowerInvariant();
+        if (duoi != ".xlsx" && duoi != ".docx")
         {
-            ModelState.AddModelError(string.Empty, "Chỉ hỗ trợ file .xlsx");
+            ModelState.AddModelError(string.Empty,
+                "Chỉ hỗ trợ file .xlsx hoặc .docx (file .doc cần lưu lại thành .docx)");
             return View();
         }
 
@@ -181,29 +184,37 @@ public class DanhMucCauHoiController : Controller
         try
         {
             using var stream = file.OpenReadStream();
-            using var workbook = new XLWorkbook(stream);
-            var sheet = workbook.Worksheets.First();
-            var lastRow = sheet.LastRowUsed()?.RowNumber() ?? 0;
+            var bang = duoi == ".docx" ? DanhMucCauHoiWordFile.DocBang(stream) : DocBangExcel(stream);
+            if (bang == null)
+            {
+                ModelState.AddModelError(string.Empty,
+                    "File Word không có bảng dữ liệu. Hãy tải file mẫu và điền danh mục vào bảng.");
+                return View();
+            }
 
             // Xác định cột theo tiêu đề ở dòng 1 (không phụ thuộc thứ tự cột);
-            // nếu không nhận ra tiêu đề thì dùng thứ tự mặc định A-B-C-D.
-            int colMon = 1, colTen = 2, colCha = 3, colMoTa = 4;
-            var lastCol = sheet.Row(1).LastCellUsed()?.Address.ColumnNumber ?? 0;
-            for (var c = 1; c <= lastCol; c++)
+            // nếu không nhận ra tiêu đề thì dùng thứ tự mặc định Mã môn - Tên - Cha - Mô tả.
+            int colMon = 0, colTen = 1, colCha = 2, colMoTa = 3;
+            var tieuDe = bang.FirstOrDefault() ?? Array.Empty<string>();
+            for (var c = 0; c < tieuDe.Length; c++)
             {
-                var h = sheet.Cell(1, c).GetFormattedString().Trim().ToLowerInvariant();
+                var h = tieuDe[c].ToLowerInvariant();
                 if (h.Contains("môn học")) colMon = c;
                 else if (h.Contains("cha")) colCha = c;
                 else if (h.Contains("tên danh mục")) colTen = c;
                 else if (h.Contains("mô tả")) colMoTa = c;
             }
 
-            for (var r = 2; r <= lastRow; r++)
+            for (var i = 1; i < bang.Count; i++)
             {
-                var maMon = sheet.Cell(r, colMon).GetFormattedString().Trim();
-                var ten = sheet.Cell(r, colTen).GetFormattedString().Trim();
-                var cha = sheet.Cell(r, colCha).GetFormattedString().Trim();
-                var moTa = sheet.Cell(r, colMoTa).GetFormattedString().Trim();
+                var r = i + 1; // số dòng hiển thị cho người dùng (dòng tiêu đề là 1)
+                var dong = bang[i];
+                string Lay(int cot) => cot < dong.Length ? dong[cot] : "";
+
+                var maMon = Lay(colMon);
+                var ten = Lay(colTen);
+                var cha = Lay(colCha);
+                var moTa = Lay(colMoTa);
 
                 if (maMon == "" && ten == "" && cha == "" && moTa == "")
                 {
@@ -245,7 +256,7 @@ public class DanhMucCauHoiController : Controller
         }
         catch (Exception)
         {
-            ModelState.AddModelError(string.Empty, "Không đọc được file Excel. Vui lòng kiểm tra lại định dạng file.");
+            ModelState.AddModelError(string.Empty, "Không đọc được file. Vui lòng kiểm tra lại định dạng file.");
             return View();
         }
 
@@ -268,13 +279,36 @@ public class DanhMucCauHoiController : Controller
             return View();
         }
 
-        TempData["success"] = $"Nhập Excel thành công: thêm mới {result.Added}, cập nhật {result.Updated} danh mục";
+        TempData["success"] = $"Nhập file thành công: thêm mới {result.Added}, cập nhật {result.Updated} danh mục";
         return RedirectToAction("Index");
     }
 
-    public async Task<IActionResult> DownloadTemplate()
+    // Đọc sheet đầu tiên thành các dòng giá trị (phần tử 0 là dòng tiêu đề)
+    private static List<string[]> DocBangExcel(Stream stream)
+    {
+        using var workbook = new XLWorkbook(stream);
+        var sheet = workbook.Worksheets.First();
+        var lastRow = sheet.LastRowUsed()?.RowNumber() ?? 0;
+        var soCot = Math.Max(4, sheet.Row(1).LastCellUsed()?.Address.ColumnNumber ?? 0);
+
+        return Enumerable.Range(1, lastRow)
+            .Select(r => Enumerable.Range(1, soCot)
+                .Select(c => sheet.Cell(r, c).GetFormattedString().Trim())
+                .ToArray())
+            .ToList();
+    }
+
+    // format = "word" tải mẫu .docx, còn lại tải mẫu .xlsx
+    public async Task<IActionResult> DownloadTemplate(string? format)
     {
         var monHocs = (await _danhMucCauHoiService.GetAllMonHocAsync()).ToList();
+
+        if (format == "word")
+        {
+            return File(DanhMucCauHoiWordFile.TaoFileMau(monHocs),
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                "MauNhapDanhMucCauHoi.docx");
+        }
 
         using var workbook = new XLWorkbook();
         var sheet = workbook.Worksheets.Add("DanhMucCauHoi");

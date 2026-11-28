@@ -1,3 +1,4 @@
+using ClosedXML.Excel;
 using ExamOnlineSystem.Business.Service.IService;
 using ExamOnlineSystem.Models;
 using ExamOnlineSystem.Models.ViewModels;
@@ -9,7 +10,7 @@ using Microsoft.AspNetCore.Mvc.Rendering;
 namespace ExamOnlineSystem.Areas.Admin.Controllers;
 
 [Area("Admin")]
-[Authorize(Roles = SD.Role_Admin + "," + SD.Role_Teacher)]
+[Authorize(Policy = Quyen.DanhMucQuanLy)]
 public class LopController : Controller
 {
     private readonly ILopService _lopService;
@@ -137,7 +138,156 @@ public class LopController : Controller
         return RedirectToAction(nameof(Index));
     }
 
-    // GET: /Admin/Lop/PhanSinhVien/5 – phân sinh viên vào lớp (danh sách ứng viên do lop-phansinhvien.js tải)
+    // GET: /Admin/Lop/Import
+    public IActionResult Import()
+    {
+        return View();
+    }
+
+    // POST: /Admin/Lop/Import – có bất kỳ dòng lỗi nào thì không nhập dữ liệu
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [RequestSizeLimit(5 * 1024 * 1024)]
+    public async Task<IActionResult> Import(IFormFile? file)
+    {
+        if (file == null || file.Length == 0)
+        {
+            ModelState.AddModelError(string.Empty, "Vui lòng chọn file Excel");
+            return View();
+        }
+
+        if (!Path.GetExtension(file.FileName).Equals(".xlsx", StringComparison.OrdinalIgnoreCase))
+        {
+            ModelState.AddModelError(string.Empty, "Chỉ hỗ trợ file .xlsx");
+            return View();
+        }
+
+        var khoas = (await _khoaService.GetAllKhoaByAsync()).ToList();
+        var errors = new List<string>();
+        var rows = new List<Lop>();
+        var maTrongFile = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        try
+        {
+            using var stream = file.OpenReadStream();
+            using var workbook = new XLWorkbook(stream);
+            var sheet = workbook.Worksheets.First();
+            var lastRow = sheet.LastRowUsed()?.RowNumber() ?? 0;
+
+            // Xác định cột theo tiêu đề ở dòng 1 (không phụ thuộc thứ tự cột);
+            // nếu không nhận ra tiêu đề thì dùng thứ tự mặc định A-B-C.
+            int colMa = 1, colTen = 2, colKhoa = 3;
+            var lastCol = sheet.Row(1).LastCellUsed()?.Address.ColumnNumber ?? 0;
+            for (var c = 1; c <= lastCol; c++)
+            {
+                var h = sheet.Cell(1, c).GetFormattedString().Trim().ToLowerInvariant();
+                if (h.Contains("mã lớp")) colMa = c;
+                else if (h.Contains("tên lớp")) colTen = c;
+                else if (h.Contains("mã khoa") || h == "khoa") colKhoa = c;
+            }
+
+            for (var r = 2; r <= lastRow; r++)
+            {
+                var ma = sheet.Cell(r, colMa).GetFormattedString().Trim();
+                var ten = sheet.Cell(r, colTen).GetFormattedString().Trim();
+                var maKhoa = sheet.Cell(r, colKhoa).GetFormattedString().Trim();
+
+                if (ma == "" && ten == "" && maKhoa == "")
+                {
+                    continue; // bỏ qua dòng trống
+                }
+
+                var ok = true;
+                if (ma == "") { errors.Add($"Dòng {r}: thiếu mã lớp"); ok = false; }
+                else if (!maTrongFile.Add(ma)) { errors.Add($"Dòng {r}: mã lớp \"{ma}\" bị trùng trong file"); ok = false; }
+
+                if (ten == "") { errors.Add($"Dòng {r}: thiếu tên lớp"); ok = false; }
+
+                Khoa? khoa = null;
+                if (maKhoa == "")
+                {
+                    errors.Add($"Dòng {r}: thiếu mã khoa"); ok = false;
+                }
+                else
+                {
+                    khoa = khoas.FirstOrDefault(k => k.MaKhoa.Equals(maKhoa, StringComparison.OrdinalIgnoreCase));
+                    if (khoa == null) { errors.Add($"Dòng {r}: không tìm thấy khoa có mã \"{maKhoa}\""); ok = false; }
+                }
+
+                if (ok)
+                {
+                    rows.Add(new Lop { MaLop = ma, TenLop = ten, KhoaId = khoa!.Id });
+                }
+            }
+        }
+        catch (Exception)
+        {
+            ModelState.AddModelError(string.Empty, "Không đọc được file Excel. Vui lòng kiểm tra lại định dạng file.");
+            return View();
+        }
+
+        if (errors.Count > 0)
+        {
+            ViewBag.Errors = errors;
+            return View();
+        }
+
+        if (rows.Count == 0)
+        {
+            ModelState.AddModelError(string.Empty, "File không có dữ liệu lớp nào");
+            return View();
+        }
+
+        var (added, updated) = await _lopService.ImportLopAsync(rows);
+        TempData["success"] = $"Nhập Excel thành công: thêm mới {added}, cập nhật {updated} lớp";
+        return RedirectToAction(nameof(Index));
+    }
+
+    // GET: /Admin/Lop/DownloadTemplate – file mẫu kèm sheet danh sách mã khoa
+    public async Task<IActionResult> DownloadTemplate()
+    {
+        var khoas = (await _khoaService.GetAllKhoaByAsync()).ToList();
+
+        using var workbook = new XLWorkbook();
+        var sheet = workbook.Worksheets.Add("Lop");
+        sheet.Cell(1, 1).Value = "Mã lớp";
+        sheet.Cell(1, 2).Value = "Tên lớp";
+        sheet.Cell(1, 3).Value = "Mã khoa";
+        sheet.Column(1).Style.NumberFormat.Format = "@"; // giữ số 0 đầu
+        sheet.Column(3).Style.NumberFormat.Format = "@";
+        sheet.Cell(2, 1).Value = "LOP01";
+        sheet.Cell(2, 2).Value = "Tên lớp mẫu";
+        sheet.Cell(2, 3).Value = khoas.FirstOrDefault()?.MaKhoa ?? "";
+        StyleHeader(sheet.Range(1, 1, 1, 3));
+        sheet.Columns().AdjustToContents();
+
+        // Sheet tham khảo: danh sách khoa hiện có
+        var dsKhoa = workbook.Worksheets.Add("DanhSachKhoa");
+        dsKhoa.Cell(1, 1).Value = "Mã khoa";
+        dsKhoa.Cell(1, 2).Value = "Tên khoa";
+        dsKhoa.Column(1).Style.NumberFormat.Format = "@";
+        for (var i = 0; i < khoas.Count; i++)
+        {
+            dsKhoa.Cell(i + 2, 1).Value = khoas[i].MaKhoa;
+            dsKhoa.Cell(i + 2, 2).Value = khoas[i].TenKhoa;
+        }
+        StyleHeader(dsKhoa.Range(1, 1, 1, 2));
+        dsKhoa.Columns().AdjustToContents();
+
+        using var ms = new MemoryStream();
+        workbook.SaveAs(ms);
+        return File(ms.ToArray(),
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "MauNhapLop.xlsx");
+    }
+
+    private static void StyleHeader(IXLRange header)
+    {
+        header.Style.Font.Bold = true;
+        header.Style.Fill.BackgroundColor = XLColor.LightBlue;
+    }
+
+    // GET: /Admin/Lop/PhanSinhVien/5 –phân sinh viên vào lớp (danh sách ứng viên do lop-phansinhvien.js tải)
     public async Task<IActionResult> PhanSinhVien(int? id)
     {
         if (id == null)

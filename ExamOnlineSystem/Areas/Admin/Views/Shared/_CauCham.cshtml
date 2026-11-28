@@ -1,0 +1,99 @@
+@using System.Globalization
+@using ExamOnlineSystem.Models.ViewModels
+@using ExamOnlineSystem.Utility
+@model ExamOnlineSystem.Areas.Admin.Models.CauChamVM
+@* Một câu trong bài làm kèm ô điểm và nhận xét. Ô nhập đặt tên cau[i].* để gửi về dạng List<ChamCauVM> *@
+@{
+    var c = Model.Cau;
+    var i = Model.ViTri;
+    var sua = Model.Sua;
+    var tuLuan = c.LoaiCauHoi == 2;
+    var kq = c.KetQua;
+    var toiDa = c.DiemToiDa.ToString("0.##", CultureInfo.InvariantCulture);
+}
+<div class="card shadow-sm mb-3 @(kq == KetQuaCau.ChuaCham ? "border-warning" : "")" id="cau-@c.ThuTu">
+    <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <span class="fw-semibold">
+            Câu @c.ThuTu
+            <span class="badge text-bg-light text-dark border">@CauHoiLabel.TenLoaiCauHoi(c.LoaiCauHoi)</span>
+            <span class="badge text-bg-@KetQuaCau.Mau(kq)">@KetQuaCau.Ten(kq)</span>
+        </span>
+        <span class="small text-muted">
+            @if (c.DiemCham != null)
+            {
+                <span>Điểm hiện tại <strong>@c.DiemCham.Value.ToString("0.##")</strong> ·</span>
+            }
+            tối đa @c.DiemToiDa.ToString("0.##") điểm
+        </span>
+    </div>
+    <div class="card-body">
+        <div class="mb-3"><partial name="_NoiDungCauHoi" model="c.NoiDung" /></div>
+        @if (c.CoHinhAnh)
+        {
+            <img src="@Url.Action("HinhAnh", "ChamThi", new { area = "Admin", id = c.CauHoiLanThiId })" alt="Hình minh họa câu @c.ThuTu"
+                 class="img-fluid img-thumbnail mb-3" style="max-height: 320px" />
+        }
+
+        @if (tuLuan)
+        {
+            <div class="small text-muted mb-1">Bài làm của thí sinh</div>
+            @if (string.IsNullOrWhiteSpace(c.NoiDungTraLoi))
+            {
+                <div class="alert alert-secondary py-2">Không trả lời (được 0 điểm nếu không chấm).</div>
+            }
+            else
+            {
+                <div class="border rounded bg-light p-3 mb-3" style="white-space: pre-wrap">@c.NoiDungTraLoi</div>
+            }
+            @if (!string.IsNullOrWhiteSpace(c.GiaiThich))
+            {
+                <details class="mb-3">
+                    <summary class="small text-primary">Gợi ý chấm (lời giải của câu hỏi)</summary>
+                    <div class="border rounded p-2 mt-1 small" style="white-space: pre-line">@c.GiaiThich</div>
+                </details>
+            }
+        }
+        else
+        {
+            <ul class="list-group mb-3">
+                @for (var j = 0; j < c.DapAns.Count; j++)
+                {
+                    var d = c.DapAns[j];
+                    var lopDong = d.DaChon && d.LaDapAnDung ? "list-group-item-success" : d.DaChon ? "list-group-item-danger" : "";
+                    <li class="list-group-item d-flex gap-2 py-1 @lopDong">
+                        <span class="fw-semibold">@ThuTuDapAnHelper.Nhan(j).</span>
+                        <span class="flex-grow-1">@d.NoiDung</span>
+                        @if (d.DaChon)
+                        {
+                            <span class="badge text-bg-secondary align-self-center">Đã chọn</span>
+                        }
+                        @if (d.LaDapAnDung)
+                        {
+                            <span class="badge text-bg-success align-self-center">Đáp án đúng</span>
+                        }
+                    </li>
+                }
+            </ul>
+        }
+
+        @if (sua)
+        {
+            <input type="hidden" name="cau[@i].CauHoiLanThiId" value="@c.CauHoiLanThiId" />
+        }
+        <div class="row g-2">
+            <div class="col-sm-3 col-lg-2">
+                <label class="form-label small mb-1" for="diem@(c.CauHoiLanThiId)">Điểm@(tuLuan ? "" : " (chấm tự động)")</label>
+                <input id="diem@(c.CauHoiLanThiId)" name="cau[@i].Diem" value="@Model.Diem" class="form-control o-diem" inputmode="decimal"
+                       autocomplete="off" data-toi-da="@toiDa" placeholder="0 – @c.DiemToiDa.ToString("0.##")" disabled="@(!sua)" />
+            </div>
+            @if (tuLuan)
+            {
+                <div class="col-sm-9 col-lg-10">
+                    <label class="form-label small mb-1" for="nx@(c.CauHoiLanThiId)">Nhận xét</label>
+                    <textarea id="nx@(c.CauHoiLanThiId)" name="cau[@i].NhanXet" class="form-control" rows="2" maxlength="2000"
+                              disabled="@(!sua)">@Model.NhanXet</textarea>
+                </div>
+            }
+        </div>
+    </div>
+</div>

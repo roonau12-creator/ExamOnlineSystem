@@ -72,10 +72,7 @@ public class ThongKeBoMonVM
     public int SoCauHoi { get; set; }
     public int SoCauHoiTracNghiem { get; set; }
     public int SoCauHoiTuLuan { get; set; }
-    public int SoCauHoiDe { get; set; }
-    public int SoCauHoiTrungBinh { get; set; }
-    public int SoCauHoiKho { get; set; }
-    public int SoCauHoiRatKho { get; set; }
+    public Dictionary<int, int> SoCauHoiTheoMucDo { get; set; } = new(); // Id mức độ -> số câu
     public int SoDeThi { get; set; }
     public int SoDeThiDaPhatHanh { get; set; }
 

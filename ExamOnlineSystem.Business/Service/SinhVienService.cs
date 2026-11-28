@@ -40,7 +40,7 @@ public class SinhVienService : ISinhVienService
     public async Task<List<MonHocCuaToiItem>> GetMonHocCuaSinhVienAsync(int sinhVienId)
     {
         // Dùng lại dữ liệu trang chi tiết: lớp học phần + lịch thi của sinh viên, gom theo môn học
-        var chiTiet = await GetSinhVienDetailAsync(sinhVienId);
+        var chiTiet = await GetSinhVienDetailAsync(sinhVienId, choSinhVien: true);
         if (chiTiet == null)
         {
             return new List<MonHocCuaToiItem>();
@@ -77,9 +77,16 @@ public class SinhVienService : ISinhVienService
     public async Task<KyThiChiTietVM?> GetKyThiCuaSinhVienAsync(int sinhVienId, int lichThiId)
     {
         var vm = await _context.SinhVienDuThis
-            .Where(x => x.SinhVienId == sinhVienId && x.LichThiId == lichThiId)
+            .Where(x => x.SinhVienId == sinhVienId && x.LichThiId == lichThiId && x.LichThi!.TinhTrang != TinhTrangLichThi.Nhap)
             .Select(x => new KyThiChiTietVM
             {
+                DaCongBo = x.LichThi!.NgayXacNhanKetQua != null,
+                TinhDiemTungPhan = x.LichThi.TinhDiemTungPhan,
+                DaHuy = x.LichThi!.TinhTrang == TinhTrangLichThi.DaHuy,
+                LyDoHuy = x.LichThi.LyDoHuy,
+                PhongThi = x.PhongThi != null ? x.PhongThi.MaPhong + " – " + x.PhongThi.TenPhong : null,
+                DiaDiemPhong = x.PhongThi != null ? x.PhongThi.DiaDiem : null,
+                SoBaoDanh = x.SoBaoDanh,
                 LichThiId = x.LichThiId,
                 TenLichThi = x.LichThi!.TenLichThi,
                 GhiChu = x.LichThi.GhiChu,
@@ -91,10 +98,20 @@ public class SinhVienService : ISinhVienService
                 TenMonHoc = x.LichThi.DeThi.MonHoc.TenMonHoc,
                 TenDeThi = x.LichThi.DeThi.TenDeThi,
                 LoaiDeThi = x.LichThi.DeThi.LoaiDeThi,
-                ThoiLuong = x.LichThi.DeThi.ThoiLuong,
-                TongDiem = x.LichThi.DeThi.TongDiem,
-                SoCauHoi = _context.CauHoiDeThis.Count(c => c.DeThiId == x.LichThi.DeThiId),
+                ThoiLuong = x.LichThi.ThoiLuongRieng ?? x.LichThi.DeThi.ThoiLuong,
+                TongDiem = x.LichThi.TongDiemRieng ?? x.LichThi.DeThi.TongDiem,
+                SoCauHoi = x.LichThi.SoCauRieng ?? _context.CauHoiDeThis.Count(c => c.DeThiId == x.LichThi.DeThiId),
                 DaPhatHanh = x.LichThi.DeThi.DaPhatHanh,
+                DiemDat = x.LichThi.DiemDat,
+                SoLanThiToiDa = x.LichThi.SoLanThiToiDa,
+                KiemTraRoiTab = x.LichThi.KiemTraRoiTab,
+                SoLanCanhBaoRoiTab = x.LichThi.SoLanCanhBaoRoiTab,
+                ChanSaoChep = x.LichThi.ChanSaoChep,
+                YeuCauToanManHinh = x.LichThi.YeuCauToanManHinh,
+                GiamSatWebcam = x.LichThi.GiamSatWebcam,
+                PhutChupAnh = x.LichThi.PhutChupAnh,
+                CoMatKhau = x.LichThi.MatKhauThi != null,
+                NoiQuy = x.LichThi.NoiQuy,
                 TrangThai = x.TrangThai,
                 // Điểm: lấy ở SinhVienDuThi, nếu chưa có thì lấy lượt thi mới nhất (giống trang Kết quả thi)
                 Diem = x.Diem ?? _context.LanThis
@@ -134,7 +151,50 @@ public class SinhVienService : ISinhVienService
             .AsNoTracking()
             .ToListAsync();
 
+        var giamSat = await _context.LanThis
+            .Where(l => l.SinhVienDuThi!.SinhVienId == sinhVienId && l.SinhVienDuThi.LichThiId == lichThiId &&
+                        (l.TrangThai == 0 || l.TrangThai == QuyTacLuotThi.LanThiBiDinhChi))
+            .Select(l => new { l.TrangThai, l.ThoiGianBatDau, l.PhutBuThem, l.LyDoDinhChi })
+            .ToListAsync();
+        if (giamSat.FirstOrDefault(l => l.TrangThai == 0) is { } dangLam)
+        {
+            vm.HanLuotDangLam = QuyTacLuotThi.HanNop(dangLam.ThoiGianBatDau, vm.ThoiLuong, vm.ThoiGianKetThuc, dangLam.PhutBuThem);
+        }
+        vm.LyDoDinhChi = giamSat.FirstOrDefault(l => l.TrangThai == QuyTacLuotThi.LanThiBiDinhChi)?.LyDoDinhChi;
+
+        if (!vm.DaCongBo)
+        {
+            vm.Diem = null;
+            vm.LanThis.ForEach(l => l.Diem = null);
+        }
+
         return vm;
+    }
+
+    public async Task<bool> CapNhatLienHeAsync(int sinhVienId, string soDienThoai, string? diaChi)
+    {
+        var sinhVien = await _context.SinhViens.FirstOrDefaultAsync(s => s.Id == sinhVienId);
+        if (sinhVien == null)
+        {
+            return false;
+        }
+        sinhVien.DiaChi = string.IsNullOrWhiteSpace(diaChi) ? null : diaChi.Trim();
+        await _context.SaveChangesAsync();
+        // Số điện thoại đồng bộ sang tài khoản đăng nhập như trước
+        return await CapNhatSoDienThoaiAsync(sinhVienId, soDienThoai);
+    }
+
+    public async Task<(bool Success, string? AnhCu)> CapNhatAnhDaiDienAsync(int sinhVienId, string? tenFile)
+    {
+        var sinhVien = await _context.SinhViens.FirstOrDefaultAsync(s => s.Id == sinhVienId);
+        if (sinhVien == null)
+        {
+            return (false, null);
+        }
+        var cu = sinhVien.AnhDaiDien;
+        sinhVien.AnhDaiDien = tenFile;
+        await _context.SaveChangesAsync();
+        return (true, cu);
     }
 
     public async Task<bool> CapNhatSoDienThoaiAsync(int sinhVienId, string soDienThoai)
@@ -156,7 +216,7 @@ public class SinhVienService : ISinhVienService
         return true;
     }
 
-    public async Task<SinhVienDetailVM?> GetSinhVienDetailAsync(int id)
+    public async Task<SinhVienDetailVM?> GetSinhVienDetailAsync(int id, bool choSinhVien)
     {
         var sinhVien = await GetSinhVienByIdAsync(id);
         if (sinhVien == null)
@@ -204,27 +264,42 @@ public class SinhVienService : ISinhVienService
 
         // Điểm: lấy ở SinhVienDuThi, nếu chưa có thì lấy lượt thi mới nhất (giống trang Kết quả thi)
         vm.LichThis = await _context.SinhVienDuThis
-            .Where(x => x.SinhVienId == id)
+            .Where(x => x.SinhVienId == id && x.LichThi!.TinhTrang != TinhTrangLichThi.Nhap)
             .OrderByDescending(x => x.LichThi!.ThoiGianBatDau)
             .Select(x => new SinhVienLichThiItem
             {
+                DaHuy = x.LichThi!.TinhTrang == TinhTrangLichThi.DaHuy,
+                DaCongBo = x.LichThi.NgayXacNhanKetQua != null,
+                DiemDat = x.LichThi.DiemDat,
+                LyDoHuy = x.LichThi.LyDoHuy,
+                PhongThi = x.PhongThi != null ? x.PhongThi.MaPhong + " – " + x.PhongThi.TenPhong : null,
+                SoBaoDanh = x.SoBaoDanh,
                 LichThiId = x.LichThiId,
                 MonHocId = x.LichThi!.DeThi!.MonHocId,
                 TenLichThi = x.LichThi!.TenLichThi,
                 TenDeThi = x.LichThi.DeThi!.TenDeThi,
                 TenMonHoc = x.LichThi.DeThi.MonHoc.TenMonHoc,
-                ThoiLuong = x.LichThi.DeThi.ThoiLuong,
+                MaMonHoc = x.LichThi.DeThi.MonHoc.MaMonHoc,
+                MaDeThi = x.LichThi.DeThi.MaDeThi,
+                LoaiDeThi = x.LichThi.DeThi.LoaiDeThi,
+                SoCauHoi = x.LichThi.SoCauRieng ?? _context.CauHoiDeThis.Count(c => c.DeThiId == x.LichThi.DeThiId),
+                GiaoVien = x.LichThi.GiaoVien!.HoTen,
+                DaPhatHanh = x.LichThi.DeThi.DaPhatHanh,
+                ThoiLuong = x.LichThi.ThoiLuongRieng ?? x.LichThi.DeThi.ThoiLuong,
                 GhiChu = x.LichThi.GhiChu,
                 ThoiGianBatDau = x.LichThi.ThoiGianBatDau,
                 ThoiGianKetThuc = x.LichThi.ThoiGianKetThuc,
                 TrangThai = x.TrangThai,
-                TongDiem = x.LichThi.DeThi.TongDiem,
+                TongDiem = x.LichThi.TongDiemRieng ?? x.LichThi.DeThi.TongDiem,
                 Diem = x.Diem ?? _context.LanThis
                     .Where(l => l.SinhVienDuThiId == x.Id && l.Diem != null)
                     .OrderByDescending(l => l.LanThu)
                     .Select(l => l.Diem)
                     .FirstOrDefault(),
                 SoLuotThi = _context.LanThis.Count(l => l.SinhVienDuThiId == x.Id),
+                SoLanThiToiDa = x.LichThi.SoLanThiToiDa,
+                SoLuotDaDong = _context.LanThis.Count(l => l.SinhVienDuThiId == x.Id && l.TrangThai != 0),
+                BiDinhChi = _context.LanThis.Any(l => l.SinhVienDuThiId == x.Id && l.TrangThai == 3),
                 LanThiMoiNhatId = _context.LanThis
                     .Where(l => l.SinhVienDuThiId == x.Id)
                     .OrderByDescending(l => l.LanThu)
@@ -246,13 +321,33 @@ public class SinhVienService : ISinhVienService
                 LanThu = l.LanThu,
                 ThoiGianBatDau = l.ThoiGianBatDau,
                 ThoiGianNopBai = l.ThoiGianNopBai,
-                ThoiLuong = l.SinhVienDuThi.LichThi.DeThi.ThoiLuong,
+                ThoiLuong = l.SinhVienDuThi.LichThi.ThoiLuongRieng ?? l.SinhVienDuThi.LichThi.DeThi.ThoiLuong,
                 TrangThai = l.TrangThai,
                 Diem = l.Diem,
-                TongDiem = l.SinhVienDuThi.LichThi.DeThi.TongDiem
+                TongDiem = l.SinhVienDuThi.LichThi.TongDiemRieng ?? l.SinhVienDuThi.LichThi.DeThi.TongDiem
             })
             .AsNoTracking()
             .ToListAsync();
+
+        var dangLam = await _context.LanThis
+            .Where(l => l.SinhVienDuThi!.SinhVienId == id && l.TrangThai == 0 && l.PhutBuThem > 0)
+            .Select(l => new { l.SinhVienDuThi!.LichThiId, l.ThoiGianBatDau, l.PhutBuThem })
+            .ToListAsync();
+        foreach (var l in dangLam)
+        {
+            if (vm.LichThis.FirstOrDefault(x => x.LichThiId == l.LichThiId) is { } muc)
+            {
+                muc.HanLuotDangLam = QuyTacLuotThi.HanNop(l.ThoiGianBatDau, muc.ThoiLuong, muc.ThoiGianKetThuc, l.PhutBuThem);
+            }
+        }
+
+        if (choSinhVien)
+        {
+            // Chưa xác nhận kết quả thì sinh viên chưa được thấy điểm
+            var daCongBo = vm.LichThis.Where(l => l.DaCongBo).Select(l => l.LichThiId).ToHashSet();
+            vm.LichThis.Where(l => !l.DaCongBo).ToList().ForEach(l => l.Diem = null);
+            vm.LanThis.Where(l => !daCongBo.Contains(l.LichThiId)).ToList().ForEach(l => l.Diem = null);
+        }
 
         return vm;
     }
@@ -396,11 +491,26 @@ public class SinhVienService : ISinhVienService
                 return (false, result.Errors.Select(e => e.Description));
             }
 
-            if (doiEmail)
+            // Đặt lại mật khẩu: để trống = giữ nguyên mật khẩu cũ
+            if (!string.IsNullOrWhiteSpace(vm.MatKhauMoi))
             {
-                // Đổi tên đăng nhập -> đăng xuất các phiên cũ của sinh viên
+                var token = await _userManager.GeneratePasswordResetTokenAsync(user);
+                result = await _userManager.ResetPasswordAsync(user, token, vm.MatKhauMoi);
+                if (!result.Succeeded)
+                {
+                    // Chưa commit nên các thay đổi thông tin ở trên cũng không được lưu
+                    return (false, result.Errors.Select(DichLoiMatKhau));
+                }
+            }
+            else if (doiEmail)
+            {
+                // Đổi tên đăng nhập -> đăng xuất các phiên cũ của sinh viên (ResetPassword đã tự làm việc này)
                 await _userManager.UpdateSecurityStampAsync(user);
             }
+        }
+        else if (!string.IsNullOrWhiteSpace(vm.MatKhauMoi))
+        {
+            return (false, new[] { "Sinh viên chưa có tài khoản đăng nhập nên không đặt được mật khẩu" });
         }
         else
         {
@@ -410,6 +520,13 @@ public class SinhVienService : ISinhVienService
         await transaction.CommitAsync();
         return (true, Array.Empty<string>());
     }
+
+    private string DichLoiMatKhau(IdentityError loi) => loi.Code switch
+    {
+        "PasswordTooShort" => $"Mật khẩu mới quá ngắn (ít nhất {_userManager.Options.Password.RequiredLength} ký tự)",
+        "PasswordRequiresDigit" => "Mật khẩu mới phải có ít nhất một chữ số (0-9)",
+        _ => loi.Description
+    };
 
     public async Task<(bool Success, string Message)> DeleteSinhVienAsync(int id)
     {
@@ -436,7 +553,7 @@ public class SinhVienService : ISinhVienService
         if (user != null)
         {
             var roles = await _userManager.GetRolesAsync(user);
-            var chiLaSinhVien = roles.All(r => r == SD.Role_Student);
+            var chiLaSinhVien = roles.All(r => r == SD.Role_Student || r == SD.Role_Candidate);
             // Tài khoản còn gắn với hồ sơ sinh viên khác thì cũng giữ lại
             var conSinhVienKhac = await _context.SinhViens.AnyAsync(s => s.ApplicationUserId == user.Id);
 

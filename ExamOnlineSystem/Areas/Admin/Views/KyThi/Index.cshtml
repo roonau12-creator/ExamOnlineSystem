@@ -1,0 +1,51 @@
+@using ExamOnlineSystem.Models.ViewModels
+@using ExamOnlineSystem.Utility
+@model List<KyThiListItemVM>
+@{
+    ViewData["Title"] = "Kỳ thi";
+}
+<div class="text-center text-black-50">
+    <h3><i class="bi bi-calendar2-range"></i> Kỳ thi</h3>
+    <p class="small">Mỗi kỳ thi có một môn và quy tắc chung, gồm nhiều ca thi khác giờ, khác lớp.</p>
+</div>
+
+@if (User.CoQuyen(Quyen.LichThiQuanLy))
+{
+    <div class="text-end mb-3">
+        <a asp-action="Create" class="btn btn-outline-danger"><i class="bi bi-plus-circle"></i> Tạo kỳ thi</a>
+    </div>
+}
+
+<div class="table-responsive">
+    <table class="table table-bordered table-hover align-middle bg-white">
+        <thead>
+            <tr>
+                <th class="bg-primary text-white-50">Kỳ thi</th>
+                <th class="bg-primary text-white-50">Môn thi</th>
+                <th class="bg-primary text-white-50 text-center">Số ca</th>
+                <th class="bg-primary text-white-50">Thời gian</th>
+                <th class="bg-primary text-white-50">Người tạo</th>
+            </tr>
+        </thead>
+        <tbody>
+            @if (Model.Count == 0)
+            {
+                <tr><td colspan="5" class="text-center text-muted py-4">Chưa có kỳ thi nào.</td></tr>
+            }
+            @foreach (var k in Model)
+            {
+                <tr>
+                    <td><a asp-action="Details" asp-route-id="@k.Id" class="fw-semibold text-decoration-none">@k.TenKyThi</a></td>
+                    <td>@k.TenMonHoc</td>
+                    <td class="text-center">@k.SoCaThi</td>
+                    <td class="text-nowrap">
+                        @(k.CaDauTien == null
+                            ? "—"
+                            : $"{k.CaDauTien.Value.ToLocalTime():dd/MM/yyyy} – {k.CaCuoiCung!.Value.ToLocalTime():dd/MM/yyyy}")
+                    </td>
+                    <td>@(k.NguoiTao.Length == 0 ? "—" : k.NguoiTao)</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>

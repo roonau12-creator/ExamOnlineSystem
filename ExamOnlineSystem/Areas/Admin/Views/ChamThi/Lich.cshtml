@@ -1,0 +1,149 @@
+@using ExamOnlineSystem.Models.ViewModels
+@using ExamOnlineSystem.Utility
+@model LichChamVM
+@{
+    ViewData["Title"] = "Chấm bài · " + Model.TenLichThi;
+    var choCham = Model.Bais.Where(b => b.SoCauChuaCham > 0).ToList();
+}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+    <h3 class="text-black-50 mb-0">
+        <i class="bi bi-pen"></i> @Model.TenLichThi
+        <span class="badge fs-6 align-middle text-bg-@(Model.NgayXacNhan != null ? "success" : "secondary")">
+            @(Model.NgayXacNhan != null ? "Đã xác nhận" : "Chưa xác nhận")
+        </span>
+    </h3>
+    <div class="d-flex flex-wrap gap-2">
+        @if (Model.NgayXacNhan == null && choCham.Count > 0)
+        {
+            <a asp-action="Bai" asp-route-id="@choCham[0].LanThiId" class="btn btn-primary"><i class="bi bi-play-fill"></i> Chấm bài chờ</a>
+        }
+        @if (PhanQuyen.CoQuyen(User, Quyen.KetQuaTheoDoi))
+        {
+            <a asp-controller="KetQuaThi" asp-action="Details" asp-route-id="@Model.LichThiId" class="btn btn-outline-primary">
+                <i class="bi bi-clipboard-data"></i> Kết quả và xác nhận
+            </a>
+        }
+        <a asp-action="Index" class="btn btn-secondary"><i class="bi bi-arrow-left"></i> Quay lại</a>
+    </div>
+</div>
+<p class="text-muted">
+    @Model.TenMonHoc · kết thúc @Model.ThoiGianKetThuc.ToLocalTime().ToString("dd/MM/yyyy HH:mm") ·
+    @Model.SoBaiDaNop bài đã nộp, @Model.SoBaiChoCham bài chờ chấm
+    @if (Model.SoBaiDangLam > 0)
+    {
+        <text>, @Model.SoBaiDangLam bài đang làm</text>
+    }
+</p>
+@if (Model.NgayXacNhan != null)
+{
+    <div class="alert alert-success py-2">
+        <i class="bi bi-lock"></i> Kết quả được <strong>@Model.NguoiXacNhan</strong> xác nhận lúc
+        @Model.NgayXacNhan.Value.ToLocalTime().ToString("dd/MM/yyyy HH:mm"). Điểm đã khóa, chỉ đổi được khi xử lý phúc khảo.
+    </div>
+}
+
+@if (Model.PhucKhaos.Count > 0)
+{
+    <div class="card shadow-sm mb-4">
+        <div class="card-header bg-white"><h5 class="mb-0"><i class="bi bi-chat-square-text"></i> Phúc khảo (@Model.PhucKhaos.Count)</h5></div>
+        <div class="card-body table-responsive">
+            <table class="table table-bordered align-middle mb-0">
+                <thead>
+                    <tr><th>Sinh viên</th><th class="text-center">Lượt</th><th>Lý do</th><th>Ngày gửi</th><th>Trạng thái</th><th></th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var p in Model.PhucKhaos)
+                    {
+                        var cho = PhucKhao.DangMo(p.TrangThai);
+                        <tr>
+                            <td>@p.MaSinhVien – @p.HoTen</td>
+                            <td class="text-center">@p.LanThu</td>
+                            <td style="white-space: pre-line">@p.LyDo</td>
+                            <td class="text-nowrap">@p.NgayGui.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td>
+                            <td>
+                                <span class="badge text-bg-@PhucKhao.Mau(p.TrangThai)">@PhucKhao.TenTrangThai(p.TrangThai)</span>
+                                @if (cho && p.TenNguoiTiepNhan != null)
+                                {
+                                    <div class="small text-muted">@p.TenNguoiTiepNhan đang xử lý</div>
+                                }
+                                @if (!cho)
+                                {
+                                    <div class="small text-muted">@p.DiemTruoc?.ToString("0.##") → @p.DiemSau?.ToString("0.##") · @p.TenNguoiXuLy</div>
+                                    <div class="small" style="white-space: pre-line">@p.PhanHoi</div>
+                                }
+                            </td>
+                            <td class="text-center">
+                                <a asp-controller="PhucKhao" asp-action="Xem" asp-route-id="@p.Id" class="btn btn-sm @(cho ? "btn-primary" : "btn-outline-secondary")">
+                                    @(cho ? "Mở đơn" : "Xem")
+                                </a>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+<div class="card shadow-sm">
+    <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <h5 class="mb-0"><i class="bi bi-journal-check"></i> Bài đã nộp</h5>
+        <div class="form-check mb-0">
+            <input type="checkbox" class="form-check-input" id="chiCho" />
+            <label class="form-check-label" for="chiCho">Chỉ bài chờ chấm</label>
+        </div>
+    </div>
+    <div class="card-body table-responsive">
+        <table class="table table-bordered table-hover align-middle mb-0">
+            <thead>
+                <tr>
+                    <th class="text-center">SBD</th><th>Mã SV</th><th>Họ tên</th><th class="text-center">Lượt</th>
+                    <th>Nộp bài</th><th class="text-center">Tự luận đã chấm</th><th class="text-center">Điểm</th><th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var b in Model.Bais)
+                {
+                    <tr data-cho="@(b.SoCauChuaCham > 0 ? "1" : "0")">
+                        <td class="text-center">@(b.SoBaoDanh?.ToString("000") ?? "—")</td>
+                        <td>@b.MaSinhVien</td>
+                        <td>@b.HoTen</td>
+                        <td class="text-center">@b.LanThu</td>
+                        <td class="text-nowrap">
+                            @b.ThoiGianNopBai?.ToLocalTime().ToString("dd/MM HH:mm")
+                            @if (b.TrangThai != 1)
+                            {
+                                <span class="badge text-bg-light border">@KetQuaLabel.TenTrangThaiLanThi(b.TrangThai)</span>
+                            }
+                        </td>
+                        <td class="text-center">
+                            @if (b.SoCauTuLuan == 0)
+                            {
+                                <span class="text-muted">—</span>
+                            }
+                            else
+                            {
+                                <span class="badge text-bg-@(b.SoCauChuaCham > 0 ? "warning" : "success")">@(b.SoCauTuLuan - b.SoCauChuaCham)/@b.SoCauTuLuan</span>
+                            }
+                        </td>
+                        <td class="text-center fw-semibold">@(b.Diem?.ToString("0.##") ?? "—")</td>
+                        <td class="text-center">
+                            <a asp-action="Bai" asp-route-id="@b.LanThiId" class="btn btn-sm @(b.SoCauChuaCham > 0 ? "btn-primary" : "btn-outline-secondary")">
+                                @(Model.NgayXacNhan != null ? "Xem" : b.SoCauChuaCham > 0 ? "Chấm" : "Xem / sửa")
+                            </a>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        $("#chiCho").on("change", function () {
+            var chi = this.checked;
+            $("tr[data-cho='0']").toggle(!chi);
+        });
+    </script>
+}

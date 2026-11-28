@@ -1,3 +1,4 @@
+using ExamOnlineSystem.Business.Service.IService;
 using ExamOnlineSystem.Models;
 using ExamOnlineSystem.Utility;
 using Microsoft.AspNetCore.Identity;
@@ -12,18 +13,12 @@ public static class DbInitializer
     public static async Task SeedAsync(IServiceProvider services)
     {
         using var scope = services.CreateScope();
-        var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
         var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
         var config = scope.ServiceProvider.GetRequiredService<IConfiguration>();
         var logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("DbInitializer");
 
-        foreach (var role in new[] { SD.Role_Admin, SD.Role_Teacher, SD.Role_Student })
-        {
-            if (!await roleManager.RoleExistsAsync(role))
-            {
-                await roleManager.CreateAsync(new IdentityRole(role));
-            }
-        }
+        // Tạo vai trò và quyền mặc định
+        await scope.ServiceProvider.GetRequiredService<IPhanQuyenService>().KhoiTaoMacDinhAsync();
 
         // Dữ liệu mẫu chỉ tạo khi chạy môi trường Development
         if (scope.ServiceProvider.GetRequiredService<IWebHostEnvironment>().IsDevelopment())

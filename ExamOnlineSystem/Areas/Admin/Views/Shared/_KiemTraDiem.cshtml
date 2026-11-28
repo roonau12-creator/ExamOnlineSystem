@@ -1,0 +1,8 @@
+<script>
+    // Tô đỏ ô điểm nhập sai (máy chủ vẫn kiểm tra lại)
+    $(".o-diem").on("input", function () {
+        var s = $.trim(this.value).replace(",", ".");
+        var d = Number(s);
+        $(this).toggleClass("is-invalid", s !== "" && !(d >= 0 && d <= Number(this.dataset.toiDa)));
+    });
+</script>

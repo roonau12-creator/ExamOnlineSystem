@@ -1,0 +1,161 @@
+@model BaiCuaToiVM
+@{
+    ViewData["Title"] = "Chi tiết kết quả";
+    ViewData["Nav"] = "ketqua";
+    ViewData["Breadcrumb"] = new[] { new MucDuongDan("Kết quả thi", Url.Action("Index")), new MucDuongDan(Model.TenLichThi) };
+    var kyThi = ViewData["KyThi"] as KyThiChiTietVM;
+    var tk = Model.ThongKe;
+    bool? dat = Model.DiemHe10 == null ? null : Model.DiemHe10 >= Model.DiemDat;
+    var phutLam = Model.ThoiGianLam is { } t ? $"{(int)t.TotalMinutes} phút {t.Seconds:00} giây" : "—";
+    var inv = System.Globalization.CultureInfo.InvariantCulture;
+}
+
+<div class="row g-3 mb-3">
+    @* ===== Thẻ điểm ===== *@
+    <div class="col-xl-5">
+        <section class="sp-card h-100" aria-labelledby="ttDiem">
+            <div class="sp-card-header">
+                <h2 class="sp-card-title" id="ttDiem"><i class="bi bi-award"></i> Điểm của bạn</h2>
+                <span class="small text-muted">Lần thi @Model.LanThu</span>
+            </div>
+            <div class="sp-card-body d-flex flex-wrap align-items-center justify-content-center gap-4">
+                <div class="sp-score-ring">
+                    <canvas id="bdDiem" width="168" height="168" aria-hidden="true"></canvas>
+                    <div class="c">
+                        <span class="s">@(Model.Diem?.ToString("0.##") ?? "—")</span>
+                        <span class="t">/ @Model.TongDiem.ToString("0.##") điểm</span>
+                    </div>
+                </div>
+                <div class="text-center text-sm-start">
+                    <div class="sp-result-banner @(dat == true ? "pass" : dat == false ? "fail" : "none") mb-2">
+                        <i class="bi @(dat == true ? "bi-patch-check-fill" : dat == false ? "bi-x-circle-fill" : "bi-hourglass")"></i>
+                        @(dat == true ? "ĐẠT" : dat == false ? "KHÔNG ĐẠT" : "CHƯA CÓ ĐIỂM")
+                    </div>
+                    <dl class="sp-dl" style="grid-template-columns:auto auto">
+                        <dt>Thang 10</dt><dd class="tabular">@(Model.DiemHe10?.ToString("0.00") ?? "—")</dd>
+                        <dt>Điểm đạt</dt><dd class="tabular">@Model.DiemDat.ToString("0.##")/10</dd>
+                        <dt>Xếp loại</dt><dd>@KetQuaLabel.XepLoai(Model.DiemHe10)</dd>
+                    </dl>
+                </div>
+            </div>
+            <div class="sp-card-footer d-flex flex-wrap gap-2">
+                <a asp-controller="LichThi" asp-action="ChiTiet" asp-route-id="@Model.LichThiId" class="btn btn-light btn-sm"><i class="bi bi-info-circle me-1"></i>Chi tiết kỳ thi</a>
+                <a asp-action="XuatPdfLich" asp-route-id="@Model.LichThiId" class="btn btn-light btn-sm"><i class="bi bi-file-earmark-pdf text-danger me-1"></i>Tải phiếu kết quả PDF</a>
+                <a asp-controller="PhucKhao" asp-action="Create" asp-route-lanThiId="@Model.LanThiId" class="btn btn-outline-primary btn-sm ms-auto"><i class="bi bi-arrow-repeat me-1"></i>Gửi phúc khảo</a>
+            </div>
+        </section>
+    </div>
+
+    @* ===== Phân tích câu trả lời ===== *@
+    <div class="col-xl-7">
+        <section class="sp-card h-100" aria-labelledby="ttPhanTich">
+            <div class="sp-card-header">
+                <h2 class="sp-card-title" id="ttPhanTich"><i class="bi bi-pie-chart"></i> Phân tích bài làm</h2>
+                <span class="small text-muted">@tk.SoCau câu hỏi</span>
+            </div>
+            <div class="sp-card-body">
+                <div class="sp-info-grid mb-3">
+                    <div class="sp-info-tile"><div class="k"><i class="bi bi-check-circle text-success"></i> Câu đúng</div><div class="v text-success">@tk.Dung</div></div>
+                    <div class="sp-info-tile"><div class="k"><i class="bi bi-x-circle text-danger"></i> Câu sai</div><div class="v text-danger">@tk.Sai</div></div>
+                    <div class="sp-info-tile"><div class="k"><i class="bi bi-circle"></i> Bỏ trống</div><div class="v">@tk.BoTrong</div></div>
+                    <div class="sp-info-tile"><div class="k"><i class="bi bi-list-ol"></i> Tổng số câu</div><div class="v">@tk.SoCau</div></div>
+                    @if (tk.MotPhan > 0)
+                    {
+                        <div class="sp-info-tile"><div class="k"><i class="bi bi-circle-half text-primary"></i> Đúng một phần</div><div class="v text-primary">@tk.MotPhan</div></div>
+                    }
+                    @if (tk.TuLuan > 0)
+                    {
+                        <div class="sp-info-tile"><div class="k"><i class="bi bi-pencil"></i> Tự luận đã chấm</div><div class="v">@tk.TuLuan</div></div>
+                    }
+                </div>
+                <dl class="sp-dl">
+                    <dt>Kỳ thi</dt><dd>@Model.TenLichThi</dd>
+                    <dt>Môn học</dt><dd>@Model.TenMonHoc</dd>
+                    @if (kyThi != null)
+                    {
+                        <dt>Đề thi</dt><dd>@kyThi.TenDeThi · @DeThiLabel.TenLoaiDeThi(kyThi.LoaiDeThi)</dd>
+                        <dt>Thời lượng</dt><dd>@kyThi.ThoiLuong phút</dd>
+                    }
+                    <dt>Ngày thi</dt><dd>@Model.ThoiGianBatDau.ToLocalTime().ToString("dd/MM/yyyy")</dd>
+                    <dt>Bắt đầu – nộp bài</dt><dd class="tabular">@Model.ThoiGianBatDau.ToLocalTime().ToString("HH:mm:ss") – @(Model.ThoiGianNopBai?.ToLocalTime().ToString("HH:mm:ss") ?? "—")</dd>
+                    <dt>Thời gian làm bài</dt><dd>@phutLam</dd>
+                    <dt>Trạng thái</dt><dd>@KetQuaLabel.TenTrangThaiLanThi(Model.TrangThai)</dd>
+                </dl>
+            </div>
+        </section>
+    </div>
+</div>
+
+@* ===== Bài làm từng câu ===== *@
+<section aria-labelledby="ttBaiLam">
+    <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-2">
+        <h2 class="h6 fw-semibold mb-0" id="ttBaiLam"><i class="bi bi-list-check text-primary me-1"></i>Bài làm của bạn</h2>
+        <span class="small text-muted"><i class="bi bi-shield-lock me-1"></i>Kỳ thi không công bố đáp án đúng; trang chỉ hiện lựa chọn của bạn và điểm từng câu.</span>
+    </div>
+    @foreach (var c in Model.CauHois)
+    {
+        var mau = KetQuaCau.Mau(c.KetQua);
+        <article class="sp-card mb-3" style="border-left: 4px solid var(--bs-@mau)">
+            <div class="sp-card-header">
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <span class="sp-q-num">@c.ThuTu</span>
+                    <span class="sp-badge sp-badge-done no-dot">@CauHoiLabel.TenLoaiCauHoi(c.LoaiCauHoi)</span>
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    <span class="badge text-bg-@mau">@KetQuaCau.Ten(c.KetQua)</span>
+                    <span class="small text-muted tabular">@c.Diem.ToString("0.##") / @c.DiemToiDa.ToString("0.##") điểm</span>
+                </div>
+            </div>
+            <div class="sp-card-body">
+                <div class="sp-q-content"><partial name="_NoiDungCauHoi" model="c.NoiDung" /></div>
+                @if (c.CoHinhAnh)
+                {
+                    <img src="@Url.Action("HinhAnh", "LamBai", new { id = c.CauHoiLanThiId })" alt="Hình minh họa câu @c.ThuTu"
+                         class="img-fluid rounded border mt-2" style="max-height: 320px" loading="lazy" />
+                }
+                @if (c.LoaiCauHoi == 2)
+                {
+                    <div class="small text-muted mt-3 mb-1">Bài làm của bạn</div>
+                    <div class="border rounded p-3" style="white-space: pre-wrap; background: var(--sp-bg)">@(string.IsNullOrWhiteSpace(c.NoiDungTraLoi) ? "(không trả lời)" : c.NoiDungTraLoi)</div>
+                }
+                else
+                {
+                    <div class="mt-3">
+                        @for (var i = 0; i < c.LuaChon.Count; i++)
+                        {
+                            var d = c.LuaChon[i];
+                            <div class="sp-option mb-2" style="cursor:default; @(d.DaChon ? "border-color:var(--sp-secondary);background:var(--sp-secondary-50)" : "")">
+                                <span class="letter" style="@(d.DaChon ? "background:var(--sp-secondary);color:#fff" : "")">@ThuTuDapAnHelper.Nhan(i)</span>
+                                <span class="flex-grow-1 pt-1">@d.NoiDung</span>
+                                @if (d.DaChon)
+                                {
+                                    <span class="sp-badge sp-badge-upcoming no-dot align-self-center">Bạn chọn</span>
+                                }
+                            </div>
+                        }
+                    </div>
+                }
+                @if (!string.IsNullOrWhiteSpace(c.NhanXet))
+                {
+                    <div class="alert alert-info py-2 mt-3 mb-0 small" style="white-space: pre-line"><strong>Nhận xét của người chấm:</strong> @c.NhanXet</div>
+                }
+            </div>
+        </article>
+    }
+</section>
+
+@section Scripts {
+    <script src="~/lib/chartjs/chart.umd.min.js"></script>
+    <script>
+        (function () {
+            // Vòng điểm: phần đạt được / phần còn lại của tổng điểm
+            var diem = @((Model.Diem ?? 0).ToString(inv)), tong = @Model.TongDiem.ToString(inv);
+            var mau = @Json.Serialize(dat == true ? "#16A34A" : dat == false ? "#DC2626" : "#94A3B8");
+            new Chart(document.getElementById("bdDiem"), {
+                type: "doughnut",
+                data: { datasets: [{ data: [Math.max(diem, 0), Math.max(tong - diem, 0)], backgroundColor: [mau, "#EEF2F7"], borderWidth: 0 }] },
+                options: { cutout: "78%", responsive: false, plugins: { legend: { display: false }, tooltip: { enabled: false } }, animation: { duration: 600 } }
+            });
+        })();
+    </script>
+}

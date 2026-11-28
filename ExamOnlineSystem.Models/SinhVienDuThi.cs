@@ -25,4 +25,10 @@ public class SinhVienDuThi
     public int TrangThai { get; set; }
 
     public double? Diem { get; set; }
+
+    public bool ThemThuCong { get; set; }     // thêm riêng lẻ, không theo lớp tham gia
+    public int? SoBaoDanh { get; set; }
+    public int? PhongThiId { get; set; }
+    [ForeignKey(nameof(PhongThiId))]
+    public PhongThi? PhongThi { get; set; }
 }

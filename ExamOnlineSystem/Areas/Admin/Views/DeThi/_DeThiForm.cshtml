@@ -1,5 +1,6 @@
 @using ExamOnlineSystem.Models.ViewModels
 @model DeThiFormVM
+@inject ExamOnlineSystem.Business.Service.IService.IMucDoKhoService MucDoService
 @* Phần thân form dùng chung cho Thêm / Sửa đề thi (dethi-form.js xử lý chọn câu hỏi) *@
 @{
     var giaoVienHienTai = ViewData["GiaoVienHienTai"] as GiaoVien;
@@ -93,16 +94,17 @@
                         <select id="locLoaiCau" class="form-select form-select-sm">
                             <option value="">Tất cả loại</option>
                             <option value="1">Trắc nghiệm</option>
+                            <option value="3">Đúng/Sai</option>
                             <option value="2">Tự luận</option>
                         </select>
                     </div>
                     <div class="col-6">
                         <select id="locMucDoCau" class="form-select form-select-sm">
                             <option value="">Tất cả mức độ</option>
-                            <option value="1">Dễ</option>
-                            <option value="2">Trung bình</option>
-                            <option value="3">Khó</option>
-                            <option value="4">Rất khó</option>
+                            @foreach (var m in (await MucDoService.LayDanhSachAsync()).TatCa)
+                            {
+                                <option value="@m.Id">@m.TenMucDo</option>
+                            }
                         </select>
                     </div>
                 </div>

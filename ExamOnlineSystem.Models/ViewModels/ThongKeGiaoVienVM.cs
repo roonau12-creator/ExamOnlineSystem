@@ -54,10 +54,7 @@ public class ThongKeGiaoVienVM
     public int SoCauHoi { get; set; }
     public int SoCauHoiTracNghiem { get; set; }
     public int SoCauHoiTuLuan { get; set; }
-    public int SoCauHoiDe { get; set; }
-    public int SoCauHoiTrungBinh { get; set; }
-    public int SoCauHoiKho { get; set; }
-    public int SoCauHoiRatKho { get; set; }
+    public Dictionary<int, int> SoCauHoiTheoMucDo { get; set; } = new(); // Id mức độ -> số câu
     public int SoDanhMucCauHoi { get; set; }         // số danh mục đã có câu hỏi của giảng viên
 
     // Đề thi
@@ -138,6 +135,7 @@ public class DeThiCuaGiaoVienVM
 
 public class LichThiCuaGiaoVienVM
 {
+    public int TinhTrang { get; set; } // TinhTrangLichThi
     public int Id { get; set; }
     public string TenLichThi { get; set; } = string.Empty;
     public string MaDeThi { get; set; } = string.Empty;

@@ -1,22 +1,35 @@
-using ClosedXML.Excel;
 using ExamOnlineSystem.Business.Service.IService;
+using ExamOnlineSystem.Models;
 using ExamOnlineSystem.Models.ViewModels;
+using ExamOnlineSystem.Services;
 using ExamOnlineSystem.Utility;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 
 namespace ExamOnlineSystem.Areas.Admin.Controllers;
 
 // Quản lý kết quả: theo dõi tiến độ làm bài và kết quả thi của từng lịch thi
 [Area("Admin")]
-[Authorize(Roles = SD.Role_Admin + "," + SD.Role_Teacher)]
-public class KetQuaThiController : Controller
+[Authorize(Policy = Quyen.KetQuaTheoDoi)]
+public partial class KetQuaThiController : Controller
 {
     private readonly IKetQuaThiService _ketQuaThiService;
 
-    public KetQuaThiController(IKetQuaThiService ketQuaThiService)
+    private readonly ILichThiService _lichThiService;
+    private readonly IChamThiService _chamThiService;
+    private readonly IDanhMucCauHoiService _danhMucCauHoiService;
+    private readonly UserManager<ApplicationUser> _userManager;
+
+    public KetQuaThiController(IKetQuaThiService ketQuaThiService, ILichThiService lichThiService,
+        IChamThiService chamThiService, UserManager<ApplicationUser> userManager,
+        IDanhMucCauHoiService danhMucCauHoiService)
     {
+        _danhMucCauHoiService = danhMucCauHoiService;
+        _chamThiService = chamThiService;
+        _userManager = userManager;
         _ketQuaThiService = ketQuaThiService;
+        _lichThiService = lichThiService;
     }
 
     // GET: /Admin/KetQuaThi
@@ -37,10 +50,50 @@ public class KetQuaThiController : Controller
         {
             return NotFound();
         }
+        if (!await _lichThiService.DuocXemLichThiAsync(User, id.Value))
+        {
+            return Forbid();
+        }
+        ViewData["ChamThi"] = await _chamThiService.GetLichAsync(id.Value);
+        ViewData["DuocXacNhan"] = await _chamThiService.DuocXacNhanAsync(User, id.Value);
+        ViewData["DuocCham"] = await _chamThiService.DuocChamAsync(User, id.Value);
         return View(vm);
     }
 
+    // POST: /Admin/KetQuaThi/XacNhan/5 - khóa điểm và công bố cho sinh viên
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [Authorize(Policy = Quyen.KetQuaXacNhan)]
+    public async Task<IActionResult> XacNhan(int id)
+    {
+        if (!await _chamThiService.DuocXacNhanAsync(User, id))
+        {
+            return Forbid();
+        }
+        var user = await _userManager.GetUserAsync(User);
+        var (success, message) = await _chamThiService.XacNhanAsync(id,
+            string.IsNullOrWhiteSpace(user?.HoTen) ? user?.Email ?? "" : user.HoTen);
+        TempData[success ? "success" : "error"] = message;
+        return RedirectToAction(nameof(Details), new { id });
+    }
+
+    // Hủy xác nhận làm sinh viên không còn thấy điểm nên chỉ người quản lý mọi lịch thi được làm
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [Authorize(Policy = Quyen.KetQuaXacNhan)]
+    public async Task<IActionResult> HuyXacNhan(int id)
+    {
+        if (!User.QuanLyMoiDeThi())
+        {
+            return Forbid();
+        }
+        var (success, message) = await _chamThiService.HuyXacNhanAsync(id);
+        TempData[success ? "success" : "error"] = message;
+        return RedirectToAction(nameof(Details), new { id });
+    }
+
     // GET: /Admin/KetQuaThi/BaiLam/5 - Bài làm chi tiết của một lần thi
+    [Authorize(Policy = Quyen.KetQuaBaiLam)]
     public async Task<IActionResult> BaiLam(int? id)
     {
         if (id == null)
@@ -52,6 +105,10 @@ public class KetQuaThiController : Controller
         {
             return NotFound();
         }
+        if (!await _lichThiService.DuocXemLichThiAsync(User, vm.LichThiId))
+        {
+            return Forbid();
+        }
         return View(vm);
     }
 
@@ -61,7 +118,10 @@ public class KetQuaThiController : Controller
     public async Task<IActionResult> GetAllKetQua()
     {
         var bayGio = DateTime.UtcNow;
-        var data = (await _ketQuaThiService.GetTongHopKetQuaAsync()).Select(l => new
+        var duocXem = await _lichThiService.LichThiDuocXemAsync(User);
+        var ds = (await _ketQuaThiService.GetTongHopKetQuaAsync())
+            .Where(l => duocXem == null || duocXem.Contains(l.Id));
+        var data = ds.Select(l => new
         {
             l.Id,
             l.TenLichThi,
@@ -88,7 +148,7 @@ public class KetQuaThiController : Controller
             DiemTrungBinh = l.DiemTrungBinhHe10,
             DiemCaoNhat = l.DiemCaoNhatHe10,
             DiemThapNhat = l.DiemThapNhatHe10,
-            TrangThai = TrangThaiLichThi.Tinh(l.ThoiGianBatDau, l.ThoiGianKetThuc, bayGio)
+            TrangThai = TrangThaiLichThi.Tinh(l.ThoiGianBatDau, l.ThoiGianKetThuc, bayGio, l.TinhTrang)
         });
         return Json(new { data });
     }
@@ -96,6 +156,10 @@ public class KetQuaThiController : Controller
     // Dữ liệu làm mới trang Theo dõi khi lịch thi đang diễn ra (không tải lại cả trang)
     public async Task<IActionResult> TheoDoi(int id)
     {
+        if (!await _lichThiService.DuocXemLichThiAsync(User, id))
+        {
+            return Forbid();
+        }
         var vm = await _ketQuaThiService.GetKetQuaByLichThiAsync(id);
         if (vm == null)
         {
@@ -140,97 +204,11 @@ public class KetQuaThiController : Controller
                 s.SoPhutLamBai,
                 s.Diem,
                 s.DiemHe10,
+                s.Dat,
                 s.XepLoai,
                 MauXepLoai = KetQuaLabel.MauXepLoai(s.XepLoai)
             })
         });
-    }
-
-    // GET: /Admin/KetQuaThi/XuatExcel/5 - Bảng điểm của một lịch thi
-    public async Task<IActionResult> XuatExcel(int id)
-    {
-        var vm = await _ketQuaThiService.GetKetQuaByLichThiAsync(id);
-        if (vm == null)
-        {
-            return NotFound();
-        }
-
-        using var workbook = new XLWorkbook();
-        var sheet = workbook.Worksheets.Add("BangDiem");
-
-        sheet.Cell(1, 1).Value = $"BẢNG ĐIỂM - {vm.TongHop.TenLichThi}";
-        sheet.Range(1, 1, 1, 12).Merge().Style.Font.SetBold().Font.SetFontSize(14);
-        sheet.Cell(2, 1).Value = $"Môn học: {vm.TongHop.TenMonHoc} | Đề thi: {vm.TongHop.MaDeThi} - {vm.TongHop.TenDeThi} " +
-                                 $"| Thang điểm: {vm.TongHop.TongDiem:0.##}";
-        sheet.Range(2, 1, 2, 12).Merge();
-        sheet.Cell(3, 1).Value = $"Thời gian: {vm.TongHop.ThoiGianBatDau.ToLocalTime():dd/MM/yyyy HH:mm} – " +
-                                 $"{vm.TongHop.ThoiGianKetThuc.ToLocalTime():dd/MM/yyyy HH:mm} | " +
-                                 $"Giảng viên: {vm.TongHop.TenGiaoVien}";
-        sheet.Range(3, 1, 3, 12).Merge();
-
-        const int dongTieuDe = 5;
-        string[] tieuDe =
-        {
-            "STT", "Mã sinh viên", "Họ tên", "Mã lớp", "Tên lớp", "Trạng thái",
-            "Số lần thi", "Bắt đầu", "Nộp bài", "Thời gian làm bài (phút)", "Điểm", "Điểm hệ 10", "Xếp loại"
-        };
-        for (var i = 0; i < tieuDe.Length; i++)
-        {
-            sheet.Cell(dongTieuDe, i + 1).Value = tieuDe[i];
-        }
-        var header = sheet.Range(dongTieuDe, 1, dongTieuDe, tieuDe.Length);
-        header.Style.Font.Bold = true;
-        header.Style.Fill.BackgroundColor = XLColor.LightBlue;
-
-        // Giữ số 0 đầu của mã sinh viên / mã lớp
-        sheet.Column(2).Style.NumberFormat.Format = "@";
-        sheet.Column(4).Style.NumberFormat.Format = "@";
-
-        for (var i = 0; i < vm.SinhViens.Count; i++)
-        {
-            var sv = vm.SinhViens[i];
-            var dong = dongTieuDe + 1 + i;
-            sheet.Cell(dong, 1).Value = i + 1;
-            sheet.Cell(dong, 2).Value = sv.MaSinhVien;
-            sheet.Cell(dong, 3).Value = sv.HoTen;
-            sheet.Cell(dong, 4).Value = sv.MaLop;
-            sheet.Cell(dong, 5).Value = sv.TenLop;
-            sheet.Cell(dong, 6).Value = KetQuaLabel.TenTrangThai(sv.TrangThai);
-            sheet.Cell(dong, 7).Value = sv.SoLanThi;
-            sheet.Cell(dong, 8).Value = sv.ThoiGianBatDau?.ToLocalTime().ToString("dd/MM/yyyy HH:mm") ?? "";
-            sheet.Cell(dong, 9).Value = sv.ThoiGianNopBai?.ToLocalTime().ToString("dd/MM/yyyy HH:mm") ?? "";
-            if (sv.SoPhutLamBai.HasValue)
-            {
-                sheet.Cell(dong, 10).Value = sv.SoPhutLamBai.Value;
-            }
-            if (sv.Diem.HasValue)
-            {
-                sheet.Cell(dong, 11).Value = sv.Diem.Value;
-                sheet.Cell(dong, 12).Value = sv.DiemHe10!.Value;
-            }
-            sheet.Cell(dong, 13).Value = sv.XepLoai;
-        }
-
-        var dongTongKet = dongTieuDe + vm.SinhViens.Count + 2;
-        sheet.Cell(dongTongKet, 1).Value = "Tổng kết";
-        sheet.Cell(dongTongKet, 1).Style.Font.Bold = true;
-        sheet.Cell(dongTongKet, 2).Value =
-            $"Sĩ số {vm.TongHop.SoSinhVien} | Đã nộp {vm.TongHop.SoDaNop} | Đang làm {vm.TongHop.SoDangThi} | " +
-            $"Chưa thi {vm.TongHop.SoChuaThi} | Chưa chấm {vm.TongHop.SoChuaCham}";
-        sheet.Cell(dongTongKet + 1, 2).Value =
-            $"Điểm TB (hệ 10): {vm.TongHop.DiemTrungBinhHe10?.ToString("0.##") ?? "—"} | " +
-            $"Cao nhất: {vm.TongHop.DiemCaoNhatHe10?.ToString("0.##") ?? "—"} | " +
-            $"Thấp nhất: {vm.TongHop.DiemThapNhatHe10?.ToString("0.##") ?? "—"} | " +
-            $"Đạt: {vm.TongHop.SoDat}/{vm.TongHop.SoCoDiem} ({vm.TongHop.TiLeDat}%)";
-
-        sheet.Columns().AdjustToContents();
-
-        using var ms = new MemoryStream();
-        workbook.SaveAs(ms);
-        var ten = $"BangDiem_{vm.TongHop.MaDeThi}_{vm.TongHop.ThoiGianBatDau.ToLocalTime():yyyyMMdd}.xlsx";
-        return File(ms.ToArray(),
-            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            ten);
     }
 
     #endregion

@@ -1,0 +1,75 @@
+@model ChinhSuaHoSoVM
+@{
+    ViewData["Title"] = "Chỉnh sửa hồ sơ";
+    ViewData["Nav"] = "hoso";
+    ViewData["Breadcrumb"] = new[] { new MucDuongDan("Hồ sơ cá nhân", Url.Action("Index")), new MucDuongDan("Chỉnh sửa") };
+    var sv = Model.SinhVien;
+}
+
+<div class="row justify-content-center">
+    <div class="col-xl-9">
+        <form asp-action="Edit" method="post" class="sp-card" data-sp-busy="Đang lưu..." novalidate>
+            <div class="sp-card-header">
+                <h2 class="sp-card-title"><i class="bi bi-pencil-square"></i> Chỉnh sửa hồ sơ</h2>
+                <span class="sp-lock"><i class="bi bi-lock me-1"></i>Trường có khóa do nhà trường quản lý</span>
+            </div>
+            <div class="sp-card-body">
+                <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2 small" role="alert"></div>
+
+                <h3 class="h6 fw-semibold text-muted text-uppercase small mb-3">Thông tin học tập</h3>
+                <div class="row g-3 mb-4">
+                    <div class="col-md-6">
+                        <label class="form-label" for="roMa">Mã sinh viên <i class="bi bi-lock sp-lock"></i></label>
+                        <input id="roMa" class="form-control sp-readonly" value="@sv.MaSinhVien" readonly aria-readonly="true" tabindex="-1" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="roTen">Họ và tên <i class="bi bi-lock sp-lock"></i></label>
+                        <input id="roTen" class="form-control sp-readonly" value="@sv.HoTen" readonly aria-readonly="true" tabindex="-1" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="roKhoa">Khoa <i class="bi bi-lock sp-lock"></i></label>
+                        <input id="roKhoa" class="form-control sp-readonly" value="@(sv.Khoa?.TenKhoa ?? "—")" readonly aria-readonly="true" tabindex="-1" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="roLop">Lớp <i class="bi bi-lock sp-lock"></i></label>
+                        <input id="roLop" class="form-control sp-readonly" value="@(sv.Lop != null ? $"{sv.Lop.MaLop} – {sv.Lop.TenLop}" : "—")" readonly aria-readonly="true" tabindex="-1" />
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="roNgaySinh">Ngày sinh <i class="bi bi-lock sp-lock"></i></label>
+                        <input id="roNgaySinh" class="form-control sp-readonly" value="@sv.NgaySinh.ToString("dd/MM/yyyy")" readonly aria-readonly="true" tabindex="-1" />
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label" for="roGioiTinh">Giới tính <i class="bi bi-lock sp-lock"></i></label>
+                        <input id="roGioiTinh" class="form-control sp-readonly" value="@(sv.GioiTinh ? "Nam" : "Nữ")" readonly aria-readonly="true" tabindex="-1" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="roEmail">Email đăng nhập <i class="bi bi-lock sp-lock"></i></label>
+                        <input id="roEmail" class="form-control sp-readonly" value="@sv.Email" readonly aria-readonly="true" tabindex="-1" />
+                    </div>
+                </div>
+
+                <h3 class="h6 fw-semibold text-muted text-uppercase small mb-3">Thông tin liên hệ</h3>
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label asp-for="LienHe.SoDienThoai" class="form-label"></label>
+                        <input asp-for="LienHe.SoDienThoai" class="form-control" placeholder="0901234567" inputmode="tel" autocomplete="tel" />
+                        <span asp-validation-for="LienHe.SoDienThoai" class="text-danger small"></span>
+                    </div>
+                    <div class="col-12">
+                        <label asp-for="LienHe.DiaChi" class="form-label"></label>
+                        <textarea asp-for="LienHe.DiaChi" class="form-control" rows="2" maxlength="300" placeholder="Số nhà, đường, phường/xã, quận/huyện, tỉnh/thành" autocomplete="street-address"></textarea>
+                        <span asp-validation-for="LienHe.DiaChi" class="text-danger small"></span>
+                    </div>
+                </div>
+            </div>
+            <div class="sp-card-footer d-flex justify-content-end gap-2">
+                <a asp-action="Index" class="btn btn-light">Hủy</a>
+                <button type="submit" class="btn btn-primary"><i class="bi bi-check2 me-1"></i>Lưu thay đổi</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

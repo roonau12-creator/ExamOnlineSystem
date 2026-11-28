@@ -1,0 +1,35 @@
+@* Khung trang làm bài: không có thanh bên, menu hay chân trang để thí sinh tập trung làm bài *@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+@* Đặt chế độ sáng/tối trước khi vẽ trang để không bị nháy *@
+    <script>try { var t = localStorage.getItem("ax-theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"); document.documentElement.setAttribute("data-bs-theme", t); } catch (e) { }</script>
+    <meta name="robots" content="noindex" />
+    <title>@ViewData["Title"] · Đang làm bài</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/lib/bootstrap-icons/font/bootstrap-icons.min.css" />
+    <link rel="stylesheet" href="~/lib/toastr/toastr.min.css" />
+    <link rel="stylesheet" href="~/lib/quill/quill.core.css" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/student.css" asp-append-version="true" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap" />
+    <link rel="stylesheet" href="~/css/astryx.css" asp-append-version="true" />
+</head>
+<body class="sp-body sp-exam-body">
+@RenderBody()
+
+<script src="~/lib/jquery/dist/jquery.min.js"></script>
+<script src="~/lib/toastr/toastr.min.js"></script>
+<script src="~/lib/sweetalert2/sweetalert2.all.min.js"></script>
+<script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+    toastr.options = { closeButton: true, progressBar: true, positionClass: "toast-bottom-right", timeOut: 4000 };
+</script>
+<partial name="_Notification" />
+@await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

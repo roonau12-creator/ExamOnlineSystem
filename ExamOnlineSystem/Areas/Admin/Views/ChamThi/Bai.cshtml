@@ -1,0 +1,119 @@
+@using ExamOnlineSystem.Models.ViewModels
+@using ExamOnlineSystem.Areas.Admin.Models
+@using ExamOnlineSystem.Utility
+@model BaiChamVM
+@{
+    var bai = Model.Bai;
+    ViewData["Title"] = "Chấm bài · " + bai.HoTen;
+    var nhap = ViewData["Nhap"] as Dictionary<int, ChamCauVM>;
+    var loi = ViewData["Loi"] as string;
+    var sua = Model.SuaDuoc;
+}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h3 class="text-black-50 mb-0"><i class="bi bi-pen"></i> @bai.HoTen <span class="fs-6 text-muted">(@bai.MaSinhVien · lượt @bai.LanThu)</span></h3>
+    <div class="d-flex flex-wrap gap-2">
+        @if (Model.BaiTiepTheoId != null && Model.NgayXacNhan == null)
+        {
+            <a asp-action="Bai" asp-route-id="@Model.BaiTiepTheoId" class="btn btn-outline-primary">Bài chờ chấm khác <i class="bi bi-chevron-right"></i></a>
+        }
+        <a asp-action="Lich" asp-route-id="@bai.LichThiId" class="btn btn-secondary"><i class="bi bi-arrow-left"></i> Danh sách bài</a>
+    </div>
+</div>
+<p class="text-muted">
+    @bai.TenLichThi · @bai.TenMonHoc · mã đề @bai.MaDeThi · @KetQuaLabel.TenTrangThaiLanThi(bai.TrangThai)
+    @if (bai.SoLanRoiTab > 0)
+    {
+        <span class="text-danger">· rời trang @bai.SoLanRoiTab lần</span>
+    }
+</p>
+
+<div class="alert alert-light border d-flex flex-wrap gap-4">
+    <div>Điểm bài thi: <strong id="diemBai">@(bai.Diem?.ToString("0.##") ?? "chưa đủ")</strong> / @bai.TongDiem.ToString("0.##")</div>
+    <div>Tự luận đã chấm: <strong>@bai.SoCauDaCham</strong> / @(bai.SoCauDaCham + bai.SoCauChuaCham)</div>
+    <div>Phần chấm tự động: <strong>@bai.DiemTracNghiem.ToString("0.##")</strong></div>
+</div>
+
+@if (loi != null)
+{
+    <div class="alert alert-danger"><i class="bi bi-exclamation-octagon"></i> @loi</div>
+}
+@if (bai.TrangThai == 0)
+{
+    <div class="alert alert-warning">Thí sinh đang làm bài nên chưa chấm được.</div>
+}
+else if (Model.NgayXacNhan != null)
+{
+    <div class="alert alert-success"><i class="bi bi-lock"></i> Kết quả đã xác nhận nên điểm bị khóa. Điểm chỉ đổi qua phúc khảo.</div>
+}
+@if (Model.PhucKhao != null)
+{
+    <div class="alert alert-info d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <span>
+            <i class="bi bi-chat-square-text"></i> Lượt thi này có đơn phúc khảo:
+            <span class="badge text-bg-@ExamOnlineSystem.Models.PhucKhao.Mau(Model.PhucKhao.TrangThai)">@ExamOnlineSystem.Models.PhucKhao.TenTrangThai(Model.PhucKhao.TrangThai)</span>
+        </span>
+        <a asp-controller="PhucKhao" asp-action="Xem" asp-route-id="@Model.PhucKhao.Id" class="btn btn-sm btn-primary">Mở đơn</a>
+    </div>
+}
+
+<form asp-action="Luu" asp-route-id="@bai.LanThiId" method="post" id="frmCham">
+    @for (var i = 0; i < bai.CauHois.Count; i++)
+    {
+        var c = bai.CauHois[i];
+        var gt = nhap?.GetValueOrDefault(c.CauHoiLanThiId);
+        <partial name="_CauCham" model="CauChamVM.Tao(c, i, sua, gt)" />
+    }
+
+    @if (sua)
+    {
+        <div class="card shadow-sm mb-3">
+            <div class="card-body">
+                @{
+                    var coBaiTiep = Model.BaiTiepTheoId != null;
+                }
+                <label for="lyDo" class="form-label">Lý do sửa điểm <span class="text-muted small">(bắt buộc khi đổi điểm đã chấm)</span></label>
+                <input id="lyDo" name="lyDo" class="form-control mb-3" maxlength="500" value="@(ViewData["LyDo"] as string)" />
+                <button type="submit" class="btn btn-primary"><i class="bi bi-check-circle"></i> Lưu điểm</button>
+                @if (coBaiTiep)
+                {
+                    <button type="submit" name="tiep" value="true" class="btn btn-outline-primary">Lưu và chấm bài tiếp</button>
+                }
+                <span class="small text-muted ms-2">Chấm dở vẫn lưu được; câu để trống điểm là chưa chấm.</span>
+            </div>
+        </div>
+    }
+</form>
+
+@if (Model.LichSu.Count > 0)
+{
+    <div class="card shadow-sm">
+        <div class="card-header bg-white"><h5 class="mb-0"><i class="bi bi-clock-history"></i> Lịch sử điểm</h5></div>
+        <div class="card-body table-responsive">
+            <table class="table table-sm table-bordered align-middle mb-0">
+                <thead><tr><th>Thời điểm</th><th class="text-center">Câu</th><th class="text-center">Điểm</th><th>Người chấm</th><th>Lý do</th></tr></thead>
+                <tbody>
+                    @foreach (var x in Model.LichSu)
+                    {
+                        <tr>
+                            <td class="text-nowrap">@DateTime.SpecifyKind(x.ThoiDiem, DateTimeKind.Utc).ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td>
+                            <td class="text-center">@x.CauHoiLanThi!.ThuTu</td>
+                            <td class="text-center text-nowrap">@(x.DiemCu?.ToString("0.##") ?? "—") → <strong>@x.DiemMoi.ToString("0.##")</strong></td>
+                            <td>@x.TenNguoiCham</td>
+                            <td>
+                                @if (x.PhucKhao)
+                                {
+                                    <span class="badge text-bg-warning">Phúc khảo</span>
+                                }
+                                @x.LyDo
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+@section Scripts {
+    <partial name="_KiemTraDiem" />
+}

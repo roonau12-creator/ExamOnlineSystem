@@ -14,6 +14,15 @@
         <span class="badge fs-6 align-middle text-bg-@mauTt">@KetQuaLabel.TenTrangThaiLanThi(Model.TrangThai)</span>
     </h3>
     <div class="d-flex flex-wrap gap-2">
+        @if (ExamOnlineSystem.Utility.PhanQuyen.CoQuyen(User, ExamOnlineSystem.Utility.Quyen.KetQuaChamBai) && Model.TrangThai != 0)
+        {
+            <a asp-controller="ChamThi" asp-action="Bai" asp-route-id="@Model.LanThiId" class="btn btn-primary">
+                <i class="bi bi-pen"></i> Chấm / sửa điểm
+            </a>
+        }
+        <a asp-controller="GiamSat" asp-action="ThiSinh" asp-route-id="@Model.SinhVienDuThiId" asp-route-lanThiId="@Model.LanThiId" class="btn btn-outline-secondary">
+            <i class="bi bi-journal-text"></i> Nhật ký giám sát
+        </a>
         <a asp-action="Details" asp-route-id="@Model.LichThiId" class="btn btn-outline-primary">
             <i class="bi bi-clipboard-data"></i> Kết quả lịch thi
         </a>
@@ -32,6 +41,22 @@
                 <h5 class="mb-1">@Model.HoTen <span class="text-muted fs-6">(@Model.MaSinhVien)</span></h5>
                 <div class="small text-muted"><i class="bi bi-people"></i> @Model.MaLop @(string.IsNullOrWhiteSpace(Model.TenLop) ? "" : "– " + Model.TenLop)</div>
                 <div class="small text-muted"><i class="bi bi-arrow-repeat"></i> Lần thi thứ @Model.LanThu</div>
+                @if (Model.SoLanRoiTab > 0)
+                {
+                    <div class="small text-danger"><i class="bi bi-exclamation-triangle"></i> Rời trang làm bài @Model.SoLanRoiTab lần</div>
+                }
+                @if (Model.CacLuot.Count > 1)
+                {
+                    <div class="mt-1 d-flex flex-wrap gap-1">
+                        @foreach (var luot in Model.CacLuot)
+                        {
+                            <a asp-action="BaiLam" asp-route-id="@luot.LanThiId"
+                               class="btn btn-sm @(luot.LanThiId == Model.LanThiId ? "btn-primary" : "btn-outline-primary")">
+                                Lượt @luot.LanThu@(luot.Diem.HasValue ? $": {luot.Diem.Value:0.##}" : "")
+                            </a>
+                        }
+                    </div>
+                }
             </div>
             <div class="col-lg-4">
                 <div class="small"><i class="bi bi-journal-bookmark"></i> @Model.TenMonHoc</div>
@@ -109,6 +134,10 @@
     <button type="button" class="btn btn-sm btn-primary" data-loc="">Tất cả (@Model.SoCau)</button>
     <button type="button" class="btn btn-sm btn-outline-success" data-loc="@KetQuaCau.Dung">Đúng (@Model.SoCauDung)</button>
     <button type="button" class="btn btn-sm btn-outline-danger" data-loc="@KetQuaCau.Sai">Sai (@Model.SoCauSai)</button>
+    @if (Model.SoCauMotPhan > 0)
+    {
+        <button type="button" class="btn btn-sm btn-outline-primary" data-loc="@KetQuaCau.MotPhan">Đúng một phần (@Model.SoCauMotPhan)</button>
+    }
     <button type="button" class="btn btn-sm btn-outline-secondary" data-loc="@KetQuaCau.BoTrong">Bỏ trống (@Model.SoCauBoTrong)</button>
     <button type="button" class="btn btn-sm btn-outline-info" data-loc="@KetQuaCau.DaCham">Tự luận đã chấm (@Model.SoCauDaCham)</button>
     <button type="button" class="btn btn-sm btn-outline-warning" data-loc="@KetQuaCau.ChuaCham">Chưa chấm (@Model.SoCauChuaCham)</button>
@@ -142,7 +171,7 @@ else
                     </span>
                 </div>
                 <div class="card-body">
-                    <div class="mb-3" style="white-space: pre-line">@c.NoiDung</div>
+                    <div class="mb-3"><partial name="_NoiDungCauHoi" model="c.NoiDung" /></div>
 
                     @if (c.LoaiCauHoi == 2)
                     {
@@ -160,7 +189,7 @@ else
                         @if (!string.IsNullOrWhiteSpace(c.NhanXet))
                         {
                             <div class="alert alert-info py-2 mb-0">
-                                <i class="bi bi-chat-left-text"></i> <strong>Nhận xét của giảng viên:</strong> @c.NhanXet
+                                <i class="bi bi-chat-left-text"></i> <strong>Nhận xét của người chấm:</strong> @c.NhanXet
                             </div>
                         }
                         else if (ketQua == KetQuaCau.ChuaCham)
@@ -216,7 +245,7 @@ else
                 var loc = $(this).data("loc");
                 $("#locCauHoi button").each(function () {
                     var chon = $(this).data("loc") === loc;
-                    var mau = { "": "primary", dung: "success", sai: "danger", dacham: "info", chuacham: "warning" }[this.dataset.loc] || "secondary";
+                    var mau = { "": "primary", dung: "success", sai: "danger", motphan: "primary", dacham: "info", chuacham: "warning" }[this.dataset.loc] || "secondary";
                     $(this).toggleClass("btn-" + mau, chon).toggleClass("btn-outline-" + mau, !chon);
                 });
                 $(".cauhoi-item").each(function () {

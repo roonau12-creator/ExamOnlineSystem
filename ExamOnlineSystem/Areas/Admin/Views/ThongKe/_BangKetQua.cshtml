@@ -1,0 +1,40 @@
+@model (string TenNhom, List<ExamOnlineSystem.Models.ViewModels.NhomKetQuaVM> Nhom)
+<div class="table-responsive mt-4">
+    <table class="table table-bordered table-hover align-middle mb-0">
+        <thead>
+            <tr>
+                <th class="bg-primary text-white-50">@Model.TenNhom</th>
+                <th class="bg-primary text-white-50 text-end">Thí sinh</th>
+                <th class="bg-primary text-white-50 text-end">Đã thi</th>
+                <th class="bg-primary text-white-50 text-end">Lượt thi</th>
+                <th class="bg-primary text-white-50 text-end">Ca thi</th>
+                <th class="bg-primary text-white-50 text-end">Bài có điểm</th>
+                <th class="bg-primary text-white-50 text-end">Đạt</th>
+                <th class="bg-primary text-white-50 text-end">Không đạt</th>
+                <th class="bg-primary text-white-50 text-end">Điểm TB</th>
+                <th class="bg-primary text-white-50 text-end">Tỷ lệ đạt</th>
+            </tr>
+        </thead>
+        <tbody>
+            @if (Model.Nhom.Count == 0)
+            {
+                <tr><td colspan="10" class="text-center text-muted py-3">Không có dữ liệu.</td></tr>
+            }
+            @foreach (var n in Model.Nhom)
+            {
+                <tr>
+                    <td class="fw-semibold">@n.Ten</td>
+                    <td class="text-end">@n.SoThiSinh</td>
+                    <td class="text-end">@n.SoThiSinhDaThi</td>
+                    <td class="text-end">@n.SoLuotThi</td>
+                    <td class="text-end">@n.SoCaThi</td>
+                    <td class="text-end">@n.SoBaiCoDiem</td>
+                    <td class="text-end">@n.SoDat</td>
+                    <td class="text-end">@n.SoKhongDat</td>
+                    <td class="text-end">@(n.DiemTrungBinh?.ToString("0.00") ?? "—")</td>
+                    <td class="text-end">@(n.TiLeDat == null ? "—" : $"{n.TiLeDat:0.#}%")</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>

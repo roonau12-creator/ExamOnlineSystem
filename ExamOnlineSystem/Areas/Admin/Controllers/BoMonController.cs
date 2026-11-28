@@ -6,11 +6,12 @@ using ExamOnlineSystem.Utility;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
+using Microsoft.EntityFrameworkCore;
 
 namespace ExamOnlineSystem.Areas.Admin.Controllers;
 
 [Area("Admin")]
-
+[Authorize(Policy = Quyen.DanhMucQuanLy)]
 public class BoMonController : Controller
 {
     private readonly IBoMonService _boMonService;
@@ -207,7 +208,15 @@ public class BoMonController : Controller
             return RedirectToAction("Index");
         }
 
-        await _boMonService.DeleteBoMonAsync(id);
+        try
+        {
+            await _boMonService.DeleteBoMonAsync(id);
+        }
+        catch (DbUpdateException)
+        {
+            TempData["error"] = "Không thể xóa bộ môn: còn dữ liệu liên quan (lịch thi, phân công, câu hỏi, đề thi...). Hãy chuyển hoặc xóa trước.";
+            return RedirectToAction("Index");
+        }
         TempData["success"] = "Xóa bộ môn thành công";
         return RedirectToAction("Index");
     }
@@ -408,7 +417,14 @@ public class BoMonController : Controller
         {
             return Json(new { success = false, message = "Không tìm thấy bộ môn cần xóa" });
         }
-        await _boMonService.DeleteBoMonAsync(id.Value);
+        try
+        {
+            await _boMonService.DeleteBoMonAsync(id.Value);
+        }
+        catch (DbUpdateException)
+        {
+            return Json(new { success = false, message = "Không thể xóa bộ môn: còn dữ liệu liên quan (lịch thi, phân công, câu hỏi, đề thi...). Hãy chuyển hoặc xóa trước." });
+        }
         return Json(new { success = true, message = "Xóa thành công" });
     }
 

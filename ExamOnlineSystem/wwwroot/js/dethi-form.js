@@ -20,7 +20,6 @@ $(function () {
     });
     var monHocHienTai = $monHoc.val();
 
-    var mauMucDo = { 1: "success", 2: "info", 3: "warning", 4: "danger" };
 
     function escapeHtml(value) {
         return $("<div>").text(value == null ? "" : value).html();
@@ -35,10 +34,10 @@ $(function () {
         return Math.round(x * 100) / 100;
     }
 
-    // Loại đề 1 = chỉ trắc nghiệm, 2 = chỉ tự luận, 3 = cả hai
+    // Loại đề 1 = trắc nghiệm và đúng/sai, 2 = chỉ tự luận, 3 = tất cả
     function phuHop(cau) {
         var loai = $loaiDe.val();
-        return loai === "3" || String(cau.loaiCauHoi) === loai;
+        return loai === "3" || (loai === "2") === (cau.loaiCauHoi === 2);
     }
 
     function laDaChon(id) {
@@ -47,7 +46,7 @@ $(function () {
 
     function nhanCau(cau) {
         return '<span class="badge text-bg-light border">' + escapeHtml(cau.tenLoaiCauHoi) + '</span> ' +
-               '<span class="badge text-bg-' + (mauMucDo[cau.mucDo] || "secondary") + '">' + escapeHtml(cau.tenMucDo) + '</span>' +
+               '<span class="badge text-bg-' + (cau.mauMucDo || "secondary") + '">' + escapeHtml(cau.tenMucDo) + '</span>' +
                (cau.coHinhAnh ? ' <i class="bi bi-image text-primary" title="Có ảnh"></i>' : '');
     }
 
@@ -106,7 +105,7 @@ $(function () {
         $dsNganHang.html(ds.map(function (c) {
             var chon = laDaChon(c.id);
             var hop = phuHop(c);
-            var thieuDapAn = c.loaiCauHoi === 1 && c.soDapAn < 2;
+            var thieuDapAn = c.loaiCauHoi !== 2 && c.soDapAn < 2;
             var nut;
             if (chon) {
                 nut = '<span class="badge text-bg-success"><i class="bi bi-check-lg"></i> Đã chọn</span>';

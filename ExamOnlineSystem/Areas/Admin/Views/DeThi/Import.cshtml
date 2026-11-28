@@ -1,5 +1,5 @@
 @{
-    ViewData["Title"] = "Nhập đề thi từ Excel";
+    ViewData["Title"] = "Nhập đề thi từ file";
     var errors = ViewBag.Errors as List<string>;
     var giaoVienHienTai = ViewData["GiaoVienHienTai"] as GiaoVien;
     var giaoVienList = ViewData["GiaoVienList"] as SelectList;
@@ -8,14 +8,15 @@
     <div class="col-lg-10 col-xl-9">
         <div class="card shadow-sm">
             <div class="card-header bg-success text-white">
-                <h4 class="mb-0"><i class="bi bi-file-earmark-excel"></i> Nhập đề thi từ Excel</h4>
+                <h4 class="mb-0"><i class="bi bi-file-earmark-arrow-up"></i> Nhập đề thi từ Excel / Word</h4>
             </div>
             <div class="card-body">
                 <div class="alert alert-info small">
-                    File <strong>.xlsx</strong> gồm 2 sheet (dòng 1 là tiêu đề):
+                    File <strong>Excel (.xlsx)</strong> gồm 2 sheet, hoặc file <strong>Word (.docx)</strong> gồm 2 bảng
+                    cùng các cột (dòng 1 là tiêu đề):
                     <div class="row g-2 my-2">
                         <div class="col-md-6">
-                            <strong>Sheet <code>DeThi</code></strong> — mỗi dòng một đề:
+                            <strong>Đề thi</strong> (sheet <code>DeThi</code>) — mỗi dòng một đề:
                             <table class="table table-sm table-bordered bg-white mb-0 mt-1">
                                 <tbody>
                                     <tr><th>Mã đề thi</th><td>Bắt buộc, không trùng</td></tr>
@@ -28,10 +29,10 @@
                             </table>
                         </div>
                         <div class="col-md-6">
-                            <strong>Sheet <code>CauHoiDeThi</code></strong> — mỗi dòng một câu trong đề:
+                            <strong>Câu hỏi đề thi</strong> (sheet <code>CauHoiDeThi</code>) — mỗi dòng một câu:
                             <table class="table table-sm table-bordered bg-white mb-0 mt-1">
                                 <tbody>
-                                    <tr><th>Mã đề thi</th><td>Phải có trong sheet DeThi</td></tr>
+                                    <tr><th>Mã đề thi</th><td>Phải có trong phần Đề thi</td></tr>
                                     <tr><th>Mã câu hỏi</th><td>Vd: <code>9</code> hoặc <code>#9</code></td></tr>
                                     <tr><th>Điểm</th><td>Để trống = điểm mặc định của câu</td></tr>
                                 </tbody>
@@ -44,9 +45,15 @@
                         <li>Đề có mã đã tồn tại sẽ được bỏ qua, nên có thể nhập lại cùng một file.</li>
                         <li>Đề chưa có câu hoặc tổng điểm các câu chưa khớp vẫn được nhập (đề nháp) và được báo trong thông báo kết quả.</li>
                     </ul>
-                    <a asp-action="DownloadTemplate" class="btn btn-sm btn-outline-primary">
-                        <i class="bi bi-download"></i> Tải file mẫu (kèm danh sách câu hỏi trong ngân hàng)
-                    </a>
+                    <div class="d-flex flex-wrap gap-2">
+                        <a asp-action="DownloadTemplate" class="btn btn-sm btn-outline-success">
+                            <i class="bi bi-file-earmark-excel"></i> Tải file mẫu Excel
+                        </a>
+                        <a asp-action="DownloadTemplate" asp-route-format="word" class="btn btn-sm btn-outline-primary">
+                            <i class="bi bi-file-earmark-word"></i> Tải file mẫu Word
+                        </a>
+                    </div>
+                    <div class="mt-1">File mẫu kèm danh sách câu hỏi trong ngân hàng.</div>
                 </div>
 
                 @if (errors != null && errors.Count > 0)
@@ -84,8 +91,8 @@
                     </div>
 
                     <div class="mb-3">
-                        <label for="file" class="form-label">Chọn file Excel</label>
-                        <input type="file" id="file" name="file" class="form-control" accept=".xlsx" required />
+                        <label for="file" class="form-label">Chọn file Excel hoặc Word</label>
+                        <input type="file" id="file" name="file" class="form-control" accept=".xlsx,.docx" required />
                     </div>
 
                     <div class="d-flex justify-content-end gap-2">

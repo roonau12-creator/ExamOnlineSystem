@@ -1,14 +1,17 @@
 @using ExamOnlineSystem.Models.ViewModels
 @using ExamOnlineSystem.Utility
 @model CauHoiDetailVM
+@inject ExamOnlineSystem.Business.Service.IService.IMucDoKhoService MucDoService
 @{
     ViewData["Title"] = "Chi tiết câu hỏi #" + Model.CauHoi.Id;
     var ch = Model.CauHoi;
-    var tracNghiem = ch.LoaiCauHoi == 1;
-    var mauMucDo = ch.MucDo switch { 1 => "success", 2 => "info", 3 => "warning", 4 => "danger", _ => "secondary" };
+    var tracNghiem = ch.LoaiCauHoi != 2; // trắc nghiệm hoặc đúng/sai: có đáp án
+    var mucDos = await MucDoService.LayDanhSachAsync();
     // Câu nằm trong đề đã phát hành bị khóa chỉnh sửa (câu hỏi và đáp án)
     var deKhoa = Model.CauHoiDeThis.Where(c => c.DeThi != null && c.DeThi.DaPhatHanh).Select(c => c.DeThi!.MaDeThi).Distinct().ToList();
-    var duocSua = Model.CoQuyenSua && deKhoa.Count == 0;
+    var laSoanCauHoi = User.CoQuyen(Quyen.CauHoiQuanLy);
+    var duocSua = laSoanCauHoi && Model.CoQuyenSua && deKhoa.Count == 0;
+    var suaDapAn = duocSua && ch.LoaiCauHoi == 1; // đáp án câu đúng/sai chỉ đổi ở trang Sửa câu hỏi
 }
 
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
@@ -18,7 +21,10 @@
         {
             <a asp-action="Edit" asp-route-id="@ch.Id" class="btn btn-primary"><i class="bi bi-pencil-square"></i> Sửa</a>
         }
-        <a asp-action="Index" class="btn btn-secondary"><i class="bi bi-arrow-left"></i> Quay lại danh sách</a>
+        @if (laSoanCauHoi)
+        {
+            <a asp-action="Index" class="btn btn-secondary"><i class="bi bi-arrow-left"></i> Quay lại danh sách</a>
+        }
     </div>
 </div>
 
@@ -29,7 +35,14 @@
         @foreach (var dm in Model.DuongDanDanhMuc)
         {
             <li class="breadcrumb-item">
-                <a asp-controller="DanhMucCauHoi" asp-action="Details" asp-route-id="@dm.Id">@dm.TenDanhMuc</a>
+                @if (laSoanCauHoi)
+                {
+                    <a asp-controller="DanhMucCauHoi" asp-action="Details" asp-route-id="@dm.Id">@dm.TenDanhMuc</a>
+                }
+                else
+                {
+                    <span>@dm.TenDanhMuc</span>
+                }
             </li>
         }
     </ol>
@@ -48,12 +61,11 @@
     <div class="card-header bg-primary text-white d-flex flex-wrap align-items-center gap-2">
         <h5 class="mb-0 me-auto"><i class="bi bi-question-circle"></i> Câu hỏi #@ch.Id</h5>
         <span class="badge text-bg-light">@CauHoiLabel.TenLoaiCauHoi(ch.LoaiCauHoi)</span>
-        <span class="badge text-bg-@mauMucDo">@CauHoiLabel.TenMucDo(ch.MucDo)</span>
+        <span class="badge text-bg-@mucDos.Mau(ch.MucDo)">@mucDos.Ten(ch.MucDo)</span>
         <span class="badge text-bg-light">@ch.DiemMacDinh điểm</span>
     </div>
     <div class="card-body">
-        @* pre-line: giữ xuống dòng của nội dung nhập *@
-        <p class="fs-5 mb-3" style="white-space: pre-line">@ch.NoiDung</p>
+        <div class="fs-5 mb-3"><partial name="_NoiDungCauHoi" model="ch.NoiDung" /></div>
 
         @if (ch.HinhAnh != null)
         {
@@ -69,7 +81,7 @@
         {
             <div class="d-flex justify-content-between align-items-center mb-2">
                 <h6 class="text-muted mb-0">Đáp án</h6>
-                @if (duocSua && Model.DapAns.Count < ExamOnlineSystem.Models.ViewModels.DapAnFormVM.SoDapAnToiDa)
+                @if (suaDapAn && Model.DapAns.Count < ExamOnlineSystem.Models.ViewModels.DapAnFormVM.SoDapAnToiDa)
                 {
                     <a asp-controller="DapAn" asp-action="Create" asp-route-cauHoiId="@ch.Id" class="btn btn-sm btn-outline-success">
                         <i class="bi bi-plus-lg"></i> Thêm đáp án
@@ -93,7 +105,7 @@
                             {
                                 <span class="text-success fw-semibold text-nowrap"><i class="bi bi-check-circle-fill"></i> Đúng</span>
                             }
-                            @if (duocSua)
+                            @if (suaDapAn)
                             {
                                 <a asp-controller="DapAn" asp-action="Edit" asp-route-id="@da.Id"
                                    class="btn btn-sm btn-link p-0 ms-2" title="Sửa đáp án @((char)('A' + i))">

@@ -2,11 +2,12 @@ using ExamOnlineSystem.Business.Service.IService;
 using ExamOnlineSystem.Data;
 using ExamOnlineSystem.Models;
 using ExamOnlineSystem.Models.ViewModels;
+using ExamOnlineSystem.Utility;
 using Microsoft.EntityFrameworkCore;
 
 namespace ExamOnlineSystem.Business.Service;
 
-public class LichThiService : ILichThiService
+public partial class LichThiService : ILichThiService
 {
     private readonly ApplicationDbContext _context;
 
@@ -24,22 +25,29 @@ public class LichThiService : ILichThiService
                 Id = l.Id,
                 TenLichThi = l.TenLichThi,
                 DeThiId = l.DeThiId,
+                KyThiId = l.KyThiId,
                 MaDeThi = l.DeThi!.MaDeThi,
                 TenDeThi = l.DeThi!.TenDeThi,
                 TenMonHoc = l.DeThi!.MonHoc.TenMonHoc,
-                ThoiLuong = l.DeThi!.ThoiLuong,
+                ThoiLuong = l.ThoiLuongRieng ?? l.DeThi!.ThoiLuong,
                 ThoiGianBatDau = l.ThoiGianBatDau,
                 ThoiGianKetThuc = l.ThoiGianKetThuc,
                 GiaoVienId = l.GiaoVienId,
                 TenGiaoVien = l.GiaoVien!.HoTen,
                 GhiChu = l.GhiChu,
                 Lops = l.LichThiLops.OrderBy(x => x.Lop!.TenLop).Select(x => x.Lop!.TenLop).ToList(),
-                SoSinhVien = _context.SinhViens.Count(s => l.LichThiLops.Any(x => x.LopId == s.LopId))
+                TinhTrang = l.TinhTrang,
+                Phongs = l.PhongLichThis.OrderBy(x => x.PhongThi!.MaPhong).Select(x => x.PhongThi!.MaPhong).ToList(),
+                // Danh sách dự thi, cộng người mới vào lớp mà chưa được đồng bộ
+                SoSinhVien = _context.SinhVienDuThis.Count(x => x.LichThiId == l.Id) +
+                             _context.SinhViens.Count(s => l.LichThiLops.Any(x => x.LopId == s.LopId) &&
+                                 !_context.SinhVienDuThis.Any(x => x.LichThiId == l.Id && x.SinhVienId == s.Id) &&
+                                 !_context.SinhVienBiLoais.Any(x => x.LichThiId == l.Id && x.SinhVienId == s.Id))
             })
             .AsNoTracking()
             .ToListAsync();
 
-        // Npgsql trả DateTime Kind=Utc cho timestamptz; đảm bảo chắc chắn trước khi đổi giờ hiển thị
+        // Giờ trong DB là UTC; đảm bảo Kind=Utc trước khi đổi giờ hiển thị
         foreach (var l in ds)
         {
             l.ThoiGianBatDau = DateTime.SpecifyKind(l.ThoiGianBatDau, DateTimeKind.Utc);
@@ -75,6 +83,7 @@ public class LichThiService : ILichThiService
         // Hai khung giờ giao nhau khi: bắt đầu A < kết thúc B và bắt đầu B < kết thúc A
         var ds = await _context.LichThiLops
             .Where(x => ids.Contains(x.LopId) && x.LichThiId != boQuaId &&
+                        x.LichThi!.TinhTrang != TinhTrangLichThi.DaHuy &&
                         x.LichThi!.ThoiGianBatDau < ketThuc && batDau < x.LichThi.ThoiGianKetThuc)
             .OrderBy(x => x.LichThi!.ThoiGianBatDau)
             .Select(x => new TrungLichVM
@@ -98,6 +107,8 @@ public class LichThiService : ILichThiService
     {
         var lt = await _context.LichThis
             .Include(l => l.LichThiLops)
+            .Include(l => l.PhongLichThis)
+            .Include(l => l.CaThi)
             .Include(l => l.DeThi)
             .AsNoTracking()
             .FirstOrDefaultAsync(l => l.Id == id);
@@ -109,120 +120,128 @@ public class LichThiService : ILichThiService
         return lt;
     }
 
-    public async Task UpdateLichThiAsync(LichThi lichThi, IEnumerable<int> lopIds)
+    public async Task UpdateLichThiAsync(LichThi lichThi, IEnumerable<int> lopIds, IEnumerable<int> phongIds)
     {
-        var entity = await _context.LichThis.Include(l => l.LichThiLops).FirstOrDefaultAsync(l => l.Id == lichThi.Id)
+        var entity = await _context.LichThis
+                         .Include(l => l.LichThiLops)
+                         .Include(l => l.PhongLichThis)
+                         .FirstOrDefaultAsync(l => l.Id == lichThi.Id)
                      ?? throw new KeyNotFoundException("Không tìm thấy lịch thi");
         entity.TenLichThi = lichThi.TenLichThi;
         entity.DeThiId = lichThi.DeThiId;
         entity.ThoiGianBatDau = lichThi.ThoiGianBatDau;
         entity.ThoiGianKetThuc = lichThi.ThoiGianKetThuc;
+        entity.CaThiId = lichThi.CaThiId;
         entity.GhiChu = lichThi.GhiChu;
+        entity.ChepCauHinhTu(lichThi);
 
         // Đồng bộ lớp: giữ lớp còn chọn, thêm lớp mới, bỏ lớp không còn chọn
         var moi = lopIds.Distinct().ToHashSet();
+        var doiLop = !moi.SetEquals(entity.LichThiLops.Select(x => x.LopId));
         _context.LichThiLops.RemoveRange(entity.LichThiLops.Where(x => !moi.Contains(x.LopId)).ToList());
         foreach (var lopId in moi.Where(id => entity.LichThiLops.All(x => x.LopId != id)))
         {
             entity.LichThiLops.Add(new LichThiLop { LopId = lopId });
         }
 
-        // Đồng bộ SinhVienDuThi theo danh sách lớp mới: thêm sinh viên mới, xóa sinh viên thuộc lớp bị bỏ (nếu chưa thi)
-        var svTrongLopMoi = await _context.SinhViens
-            .Where(s => moi.Contains(s.LopId))
-            .Select(s => s.Id)
-            .ToListAsync();
+        // Đồng bộ phòng; phòng bị bỏ thì thí sinh và giám thị đang gắn với phòng đó thành chưa có phòng
+        var phong = phongIds.Distinct().ToHashSet();
+        var phongBo = entity.PhongLichThis.Where(x => !phong.Contains(x.PhongThiId)).ToList();
+        var doiPhong = phongBo.Count > 0 || phong.Any(id => entity.PhongLichThis.All(x => x.PhongThiId != id));
+        _context.PhongLichThis.RemoveRange(phongBo);
+        foreach (var phongId in phong.Where(id => entity.PhongLichThis.All(x => x.PhongThiId != id)))
+        {
+            entity.PhongLichThis.Add(new PhongLichThi { PhongThiId = phongId });
+        }
+        var idPhongBo = phongBo.Select(x => x.PhongThiId).ToList();
+        if (idPhongBo.Count > 0)
+        {
+            foreach (var g in await _context.GiamThiLichThis
+                         .Where(x => x.LichThiId == entity.Id && x.PhongThiId != null && idPhongBo.Contains(x.PhongThiId.Value))
+                         .ToListAsync())
+            {
+                g.PhongThiId = null;
+            }
+        }
+
+        // Đồng bộ SinhVienDuThi theo danh sách lớp mới. Người thêm riêng được giữ lại; người đã vào thi cũng vậy
         var svHienCo = await _context.SinhVienDuThis
             .Include(x => x.SinhVien)
             .Where(x => x.LichThiId == entity.Id)
             .ToListAsync();
-
-        var svHienCoIds = svHienCo.Select(x => x.SinhVienId).ToHashSet();
-        foreach (var svId in svTrongLopMoi.Where(id => !svHienCoIds.Contains(id)))
+        foreach (var x in svHienCo)
         {
-            _context.SinhVienDuThis.Add(new SinhVienDuThi
+            if (x.PhongThiId != null && idPhongBo.Contains(x.PhongThiId.Value))
             {
-                LichThiId = entity.Id,
-                SinhVienId = svId,
-                TrangThai = 0
-            });
+                x.PhongThiId = null;
+            }
+            if (x.SinhVien != null && moi.Contains(x.SinhVien.LopId))
+            {
+                x.ThemThuCong = false; // lớp của họ đã được chọn
+            }
         }
+        _context.SinhVienDuThis.RemoveRange(svHienCo.Where(x =>
+            x.TrangThai == 0 && !x.ThemThuCong && (x.SinhVien == null || !moi.Contains(x.SinhVien.LopId))));
+        // Lớp bị bỏ thì danh sách loại của lớp đó không còn ý nghĩa
+        _context.SinhVienBiLoais.RemoveRange(await _context.SinhVienBiLoais
+            .Where(x => x.LichThiId == entity.Id && !moi.Contains(x.SinhVien!.LopId))
+            .ToListAsync());
 
-        var svCanXoa = svHienCo
-            .Where(x => x.TrangThai == 0 && (x.SinhVien == null || !moi.Contains(x.SinhVien.LopId)))
-            .ToList();
-        if (svCanXoa.Count > 0)
-        {
-            _context.SinhVienDuThis.RemoveRange(svCanXoa);
-        }
-
+        await using var transaction = await _context.Database.BeginTransactionAsync();
         await _context.SaveChangesAsync();
+        await DongBoThiSinhAsync(entity.Id);
+        // Đổi lớp hoặc phòng khi chưa ai vào thi: chia lại phòng và số báo danh
+        if ((doiLop || doiPhong) && !await DaCoNguoiThiAsync(entity.Id))
+        {
+            await ChiaPhongAsync(entity.Id, chiaDeu: false);
+        }
+        await transaction.CommitAsync();
     }
 
-    public async Task<LichThi> CreateLichThiAsync(LichThi lichThi, IEnumerable<int> lopIds)
+    public async Task<LichThi> CreateLichThiAsync(LichThi lichThi, IEnumerable<int> lopIds, IEnumerable<int> phongIds)
     {
-        var distinctLopIds = lopIds.Distinct().ToList();
-        foreach (var lopId in distinctLopIds)
+        foreach (var lopId in lopIds.Distinct())
         {
             lichThi.LichThiLops.Add(new LichThiLop { LopId = lopId });
         }
+        foreach (var phongId in phongIds.Distinct())
+        {
+            lichThi.PhongLichThis.Add(new PhongLichThi { PhongThiId = phongId });
+        }
         _context.LichThis.Add(lichThi);
 
-        var svIds = await _context.SinhViens
-            .Where(s => distinctLopIds.Contains(s.LopId))
+        await using var transaction = await _context.Database.BeginTransactionAsync();
+        await _context.SaveChangesAsync();
+        await ChiaPhongAsync(lichThi.Id, chiaDeu: false); // thêm thí sinh, đánh số báo danh, xếp phòng
+        await transaction.CommitAsync();
+        return lichThi;
+    }
+
+    // Thêm sinh viên của các lớp tham gia còn thiếu trong danh sách dự thi, trừ người đã bị loại
+    private async Task DongBoThiSinhAsync(int lichThiId)
+    {
+        var thieuIds = await _context.SinhViens
+            .Where(s => _context.LichThiLops.Any(x => x.LichThiId == lichThiId && x.LopId == s.LopId) &&
+                        !_context.SinhVienDuThis.Any(x => x.LichThiId == lichThiId && x.SinhVienId == s.Id) &&
+                        !_context.SinhVienBiLoais.Any(x => x.LichThiId == lichThiId && x.SinhVienId == s.Id))
             .Select(s => s.Id)
             .ToListAsync();
-        foreach (var svId in svIds)
+        if (thieuIds.Count > 0)
         {
-            _context.SinhVienDuThis.Add(new SinhVienDuThi
-            {
-                LichThi = lichThi,
-                SinhVienId = svId,
-                TrangThai = 0
-            });
+            _context.SinhVienDuThis.AddRange(thieuIds.Select(id =>
+                new SinhVienDuThi { LichThiId = lichThiId, SinhVienId = id, TrangThai = 0 }));
+            await _context.SaveChangesAsync();
         }
-
-        await _context.SaveChangesAsync();
-        return lichThi;
     }
 
     public async Task<List<SinhVienDuThi>> GetSinhVienDuThiByLichThiAsync(int lichThiId)
     {
         // Đảm bảo đồng bộ sinh viên còn thiếu (cho lịch thi tạo trước khi có bảng SinhVienDuThis hoặc sinh viên mới vào lớp)
-        var lopIds = await _context.LichThiLops
-            .Where(x => x.LichThiId == lichThiId)
-            .Select(x => x.LopId)
-            .ToListAsync();
-
-        if (lopIds.Count > 0)
-        {
-            var svTrongLop = await _context.SinhViens
-                .Where(s => lopIds.Contains(s.LopId))
-                .Select(s => s.Id)
-                .ToListAsync();
-            var daCoIds = (await _context.SinhVienDuThis
-                .Where(x => x.LichThiId == lichThiId)
-                .Select(x => x.SinhVienId)
-                .ToListAsync()).ToHashSet();
-
-            var thieuIds = svTrongLop.Where(id => !daCoIds.Contains(id)).ToList();
-            if (thieuIds.Count > 0)
-            {
-                foreach (var svId in thieuIds)
-                {
-                    _context.SinhVienDuThis.Add(new SinhVienDuThi
-                    {
-                        LichThiId = lichThiId,
-                        SinhVienId = svId,
-                        TrangThai = 0
-                    });
-                }
-                await _context.SaveChangesAsync();
-            }
-        }
+        await DongBoThiSinhAsync(lichThiId);
 
         var ds = await _context.SinhVienDuThis
             .Include(x => x.SinhVien)!.ThenInclude(s => s!.Lop)
+            .Include(x => x.PhongThi)
             .Where(x => x.LichThiId == lichThiId)
             .OrderBy(x => x.SinhVien!.Lop!.MaLop)
             .ThenBy(x => x.SinhVien!.MaSinhVien)
@@ -246,5 +265,78 @@ public class LichThiService : ILichThiService
                      ?? throw new KeyNotFoundException("Không tìm thấy lịch thi");
         _context.LichThis.Remove(entity);
         await _context.SaveChangesAsync();
+    }
+
+    public async Task<HashSet<int>> GetLichThiDuocPhanCongAsync(string userId)
+    {
+        return (await _context.GiamThiLichThis
+                .Where(x => x.ApplicationUserId == userId)
+                .Select(x => x.LichThiId)
+                .ToListAsync())
+            .ToHashSet();
+    }
+
+    public async Task<List<GiamThiVM>> GetGiamThiAsync(int lichThiId)
+    {
+        return await _context.GiamThiLichThis
+            .Where(x => x.LichThiId == lichThiId)
+            .OrderBy(x => x.ApplicationUser!.HoTen)
+            .Select(x => new GiamThiVM
+            {
+                UserId = x.ApplicationUserId,
+                HoTen = x.ApplicationUser!.HoTen,
+                Email = x.ApplicationUser!.Email ?? "",
+                DangHoatDong = x.ApplicationUser!.DangHoatDong,
+                PhongThiId = x.PhongThiId,
+                MaPhong = x.PhongThi != null ? x.PhongThi.MaPhong : null
+            })
+            .AsNoTracking()
+            .ToListAsync();
+    }
+
+    public async Task<List<GiamThiVM>> GetUngVienGiamThiAsync()
+    {
+        return await (from u in _context.Users
+                join ur in _context.UserRoles on u.Id equals ur.UserId
+                join r in _context.Roles on ur.RoleId equals r.Id
+                where r.Name == SD.Role_Examiner && u.DangHoatDong
+                orderby u.HoTen
+                select new GiamThiVM { UserId = u.Id, HoTen = u.HoTen, Email = u.Email ?? "", DangHoatDong = true })
+            .AsNoTracking()
+            .ToListAsync();
+    }
+
+    public async Task<string?> LuuGiamThiAsync(int lichThiId, IReadOnlyDictionary<string, int?> phanCong)
+    {
+        var cu = await _context.GiamThiLichThis.Where(x => x.LichThiId == lichThiId).ToListAsync();
+        var them = phanCong.Keys.Where(id => cu.All(x => x.ApplicationUserId != id)).ToList();
+
+        var hopLe = (await GetUngVienGiamThiAsync()).Select(x => x.UserId).ToHashSet();
+        if (them.Any(id => !hopLe.Contains(id)))
+        {
+            return "Có tài khoản không còn vai trò Giám thị hoặc đã bị khóa. Vui lòng chọn lại.";
+        }
+        var phongCuaLich = (await PhongCuaLichAsync(lichThiId)).Select(p => p.Id).ToHashSet();
+        if (phanCong.Values.Any(p => p != null && !phongCuaLich.Contains(p.Value)))
+        {
+            return "Phòng được chọn không thuộc lịch thi này";
+        }
+        var lich = await _context.LichThis.AsNoTracking().FirstAsync(l => l.Id == lichThiId);
+        var trung = await TrungGiamThiAsync(
+            LichTrungKhung(lichThiId, lich.ThoiGianBatDau, lich.ThoiGianKetThuc), them);
+        if (trung.Count > 0)
+        {
+            return string.Join(". ", trung);
+        }
+
+        _context.GiamThiLichThis.RemoveRange(cu.Where(x => !phanCong.ContainsKey(x.ApplicationUserId)));
+        foreach (var g in cu.Where(x => phanCong.ContainsKey(x.ApplicationUserId)))
+        {
+            g.PhongThiId = phanCong[g.ApplicationUserId];
+        }
+        _context.GiamThiLichThis.AddRange(them.Select(id =>
+            new GiamThiLichThi { LichThiId = lichThiId, ApplicationUserId = id, PhongThiId = phanCong[id] }));
+        await _context.SaveChangesAsync();
+        return null;
     }
 }

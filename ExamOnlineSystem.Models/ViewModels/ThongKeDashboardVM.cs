@@ -8,7 +8,7 @@ namespace ExamOnlineSystem.Models.ViewModels;
 //  11. Biểu đồ theo tháng – học kỳ – năm học              12. Hoạt động gần đây
 //
 // Quy ước chung:
-//  - Mọi mốc thời gian lưu UTC (cột timestamptz của Npgsql), hiển thị bằng ToLocalTime().
+//  - Mọi mốc thời gian lưu UTC (cột datetime2), hiển thị bằng ToLocalTime().
 //  - Điểm luôn quy về thang 10 (QuyDoiDiem.He10) vì mỗi đề thi có thang điểm riêng.
 //  - Một lượt dự thi được tính vào mốc thời gian của lịch thi (ThoiGianBatDau), không phải
 //    thời điểm nộp bài, để lịch thi và kết quả của nó luôn nằm cùng một cột trên biểu đồ.

@@ -24,6 +24,18 @@ public class UserService : IUserService
         _roleManager = roleManager;
     }
 
+    public async Task GhiNhanDangNhapAsync(string userId, string ip, string userAgent)
+    {
+        _context.LichSuDangNhaps.Add(new LichSuDangNhap
+        {
+            ApplicationUserId = userId,
+            ThoiGian = DateTime.UtcNow,
+            IpAddress = ip,
+            UserAgent = userAgent.Length <= 512 ? userAgent : userAgent[..512]
+        });
+        await _context.SaveChangesAsync();
+    }
+
     public async Task<List<UserListItemVM>> GetAllUserAsync()
     {
         // Chiếu thẳng sang VM: tên khoa và mã hồ sơ lấy bằng truy vấn con
@@ -39,6 +51,7 @@ public class UserService : IUserService
                 KhoaId = u.KhoaId,
                 TenKhoa = _context.Khoas.Where(k => k.Id == u.KhoaId).Select(k => k.TenKhoa).FirstOrDefault() ?? "",
                 DangHoatDong = u.DangHoatDong,
+                KhoaTamDen = u.LockoutEnd,
                 NgayTao = u.NgayTao,
                 LanDangNhapCuoi = u.LanDangNhapCuoi,
                 MaSinhVien = _context.SinhViens.Where(s => s.ApplicationUserId == u.Id).Select(s => s.MaSinhVien).FirstOrDefault(),
@@ -74,7 +87,7 @@ public class UserService : IUserService
             return null;
         }
 
-        var vaiTro = (await _userManager.GetRolesAsync(user)).FirstOrDefault() ?? "";
+        var vaiTros = (await _userManager.GetRolesAsync(user)).ToList();
 
         return new UserEditVM
         {
@@ -84,7 +97,7 @@ public class UserService : IUserService
             SoDienThoai = user.PhoneNumber,
             ChucDanh = user.ChucDanh,
             KhoaId = user.KhoaId ?? 0,
-            VaiTro = vaiTro,
+            VaiTros = vaiTros,
             DangHoatDong = user.DangHoatDong,
             MaSinhVien = await _context.SinhViens.Where(s => s.ApplicationUserId == id).Select(s => s.MaSinhVien).FirstOrDefaultAsync(),
             MaGiaoVien = await _context.GiaoViens.Where(g => g.ApplicationUserId == id).Select(g => g.MaGiaoVien).FirstOrDefaultAsync()
@@ -99,7 +112,8 @@ public class UserService : IUserService
 
     public async Task<(bool Success, IEnumerable<string> Errors)> CreateUserAsync(UserCreateVM vm)
     {
-        if (!VaiTroLabel.TatCa.Contains(vm.VaiTro))
+        var vaiTros = ChuanHoaVaiTro(vm.VaiTros);
+        if (vaiTros == null)
         {
             return (false, new[] { "Vai trò không hợp lệ" });
         }
@@ -110,7 +124,7 @@ public class UserService : IUserService
             return (false, new[] { loiKhoa });
         }
 
-        await DamBaoVaiTroTonTaiAsync(vm.VaiTro);
+        await DamBaoVaiTroTonTaiAsync(vaiTros);
 
         var email = vm.Email.Trim();
 
@@ -124,7 +138,7 @@ public class UserService : IUserService
             EmailConfirmed = true,
             PhoneNumber = string.IsNullOrWhiteSpace(vm.SoDienThoai) ? null : vm.SoDienThoai.Trim(),
             HoTen = vm.HoTen.Trim(),
-            ChucDanh = string.IsNullOrWhiteSpace(vm.ChucDanh) ? VaiTroLabel.Ten(vm.VaiTro) : vm.ChucDanh.Trim(),
+            ChucDanh = string.IsNullOrWhiteSpace(vm.ChucDanh) ? VaiTroLabel.Ten(vaiTros[0]) : vm.ChucDanh.Trim(),
             KhoaId = khoaId,
             DangHoatDong = true
         };
@@ -135,7 +149,7 @@ public class UserService : IUserService
             return (false, result.Errors.Select(e => e.Description));
         }
 
-        result = await _userManager.AddToRoleAsync(user, vm.VaiTro);
+        result = await _userManager.AddToRolesAsync(user, vaiTros);
         if (!result.Succeeded)
         {
             return (false, result.Errors.Select(e => e.Description));
@@ -147,7 +161,8 @@ public class UserService : IUserService
 
     public async Task<(bool Success, IEnumerable<string> Errors)> UpdateUserAsync(UserEditVM vm, string currentUserId)
     {
-        if (!VaiTroLabel.TatCa.Contains(vm.VaiTro))
+        var vaiTros = ChuanHoaVaiTro(vm.VaiTros);
+        if (vaiTros == null)
         {
             return (false, new[] { "Vai trò không hợp lệ" });
         }
@@ -165,7 +180,7 @@ public class UserService : IUserService
         }
 
         var vaiTroHienTai = (await _userManager.GetRolesAsync(user)).ToList();
-        var doiVaiTro = !(vaiTroHienTai.Count == 1 && vaiTroHienTai[0] == vm.VaiTro);
+        var doiVaiTro = !vaiTroHienTai.ToHashSet().SetEquals(vaiTros);
 
         if (doiVaiTro)
         {
@@ -174,7 +189,8 @@ public class UserService : IUserService
                 return (false, new[] { "Không thể tự đổi vai trò của tài khoản đang đăng nhập" });
             }
 
-            if (vaiTroHienTai.Contains(SD.Role_Admin) && !await ConQuanTriKhacAsync(user.Id, chiDangHoatDong: false))
+            if (vaiTroHienTai.Contains(SD.Role_Admin) && !vaiTros.Contains(SD.Role_Admin)
+                && !await ConQuanTriKhacAsync(user.Id, chiDangHoatDong: false))
             {
                 return (false, new[] { "Hệ thống phải còn ít nhất một tài khoản quản trị viên" });
             }
@@ -185,7 +201,7 @@ public class UserService : IUserService
 
         await using var transaction = await _context.Database.BeginTransactionAsync();
 
-        await DamBaoVaiTroTonTaiAsync(vm.VaiTro);
+        await DamBaoVaiTroTonTaiAsync(vaiTros);
 
         user.Email = email;
         user.UserName = email;
@@ -212,7 +228,7 @@ public class UserService : IUserService
                 }
             }
 
-            result = await _userManager.AddToRoleAsync(user, vm.VaiTro);
+            result = await _userManager.AddToRolesAsync(user, vaiTros);
             if (!result.Succeeded)
             {
                 return (false, result.Errors.Select(e => e.Description));
@@ -261,12 +277,21 @@ public class UserService : IUserService
             return (false, "Hệ thống phải còn ít nhất một quản trị viên đang hoạt động");
         }
 
-        if (user.DangHoatDong == !khoa)
+        // Mở khóa gỡ cả khóa tạm do nhập sai mật khẩu
+        var dangKhoaTam = user.LockoutEnd > DateTimeOffset.UtcNow;
+        var chiGoKhoaTam = !khoa && user.DangHoatDong && dangKhoaTam;
+
+        if (user.DangHoatDong == !khoa && !chiGoKhoaTam)
         {
             return (true, khoa ? $"Tài khoản {user.Email} đã bị khóa trước đó" : $"Tài khoản {user.Email} đang hoạt động");
         }
 
         user.DangHoatDong = !khoa;
+        if (!khoa)
+        {
+            user.LockoutEnd = null;
+            user.AccessFailedCount = 0;
+        }
         var result = await _userManager.UpdateAsync(user);
         if (!result.Succeeded)
         {
@@ -279,9 +304,61 @@ public class UserService : IUserService
             await _userManager.UpdateSecurityStampAsync(user);
         }
 
-        return (true, khoa
-            ? $"Đã khóa tài khoản {user.Email}"
+        return (true, khoa ? $"Đã khóa tài khoản {user.Email}"
+            : chiGoKhoaTam ? $"Đã gỡ khóa tạm cho tài khoản {user.Email}"
             : $"Đã mở khóa tài khoản {user.Email}");
+    }
+
+    public async Task<HoSoCaNhanVM?> GetHoSoCaNhanAsync(string userId)
+    {
+        var user = await _context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId);
+        if (user == null)
+        {
+            return null;
+        }
+
+        var giaoVien = await _context.GiaoViens
+            .Where(g => g.ApplicationUserId == userId)
+            .Select(g => new { g.MaGiaoVien, TenBoMon = g.BoMon!.TenBoMon })
+            .FirstOrDefaultAsync();
+
+        return new HoSoCaNhanVM
+        {
+            HoTen = user.HoTen,
+            Email = user.Email ?? "",
+            ChucDanh = user.ChucDanh,
+            TenKhoa = await _context.Khoas.Where(k => k.Id == user.KhoaId).Select(k => k.TenKhoa).FirstOrDefaultAsync(),
+            NgayTao = user.NgayTao,
+            LanDangNhapCuoi = user.LanDangNhapCuoi,
+            MaGiaoVien = giaoVien?.MaGiaoVien,
+            TenBoMon = giaoVien?.TenBoMon,
+            MaSinhVien = await _context.SinhViens.Where(s => s.ApplicationUserId == userId)
+                .Select(s => s.MaSinhVien).FirstOrDefaultAsync(),
+            LienHe = new CapNhatLienHeVM { SoDienThoai = user.PhoneNumber ?? "" }
+        };
+    }
+
+    public async Task<(bool Success, IEnumerable<string> Errors)> CapNhatSoDienThoaiCaNhanAsync(string userId,
+        string soDienThoai)
+    {
+        var user = await _userManager.FindByIdAsync(userId);
+        if (user == null)
+        {
+            return (false, new[] { "Không tìm thấy tài khoản" });
+        }
+
+        await using var transaction = await _context.Database.BeginTransactionAsync();
+
+        user.PhoneNumber = soDienThoai.Trim();
+        var result = await _userManager.UpdateAsync(user);
+        if (!result.Succeeded)
+        {
+            return (false, result.Errors.Select(e => e.Description));
+        }
+        await DongBoHoSoAsync(user);
+
+        await transaction.CommitAsync();
+        return (true, Array.Empty<string>());
     }
 
     // 0 (hoặc khoa không tồn tại) -> null: tài khoản không gắn khoa nào
@@ -297,11 +374,24 @@ public class UserService : IUserService
             : (null, "Khoa không tồn tại");
     }
 
-    private async Task DamBaoVaiTroTonTaiAsync(string vaiTro)
+    // Bỏ trùng, xếp theo thứ tự ưu tiên; null nếu rỗng hoặc có vai trò lạ
+    private static List<string>? ChuanHoaVaiTro(List<string>? chon)
     {
-        if (!await _roleManager.RoleExistsAsync(vaiTro))
+        if (chon == null || chon.Count == 0 || chon.Any(r => !VaiTroLabel.TatCa.Contains(r)))
         {
-            await _roleManager.CreateAsync(new IdentityRole(vaiTro));
+            return null;
+        }
+        return VaiTroLabel.TatCa.Where(chon.Contains).ToList();
+    }
+
+    private async Task DamBaoVaiTroTonTaiAsync(IEnumerable<string> vaiTros)
+    {
+        foreach (var vaiTro in vaiTros)
+        {
+            if (!await _roleManager.RoleExistsAsync(vaiTro))
+            {
+                await _roleManager.CreateAsync(new IdentityRole(vaiTro));
+            }
         }
     }
 

@@ -51,4 +51,9 @@ public class SinhVienCreateVM : SinhVienFormVM
 public class SinhVienEditVM : SinhVienFormVM
 {
     public int Id { get; set; }
+
+    // Để trống = giữ nguyên mật khẩu cũ. Chỉ quản trị viên được đặt lại.
+    [Display(Name = "Mật khẩu mới")]
+    [DataType(DataType.Password)]
+    public string? MatKhauMoi { get; set; }
 }

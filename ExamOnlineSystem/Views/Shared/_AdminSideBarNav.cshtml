@@ -1,4 +1,5 @@
 @using ExamOnlineSystem.Utility
+@inject ExamOnlineSystem.Business.Service.IService.IBaoMatService BaoMatService
 @* Menu bên trái của khu vực quản trị (Area Admin). Ẩn menu chưa đủ bảo mật – controller vẫn phải gắn [Authorize]. *@
 @{
     var controller = ViewContext.RouteData.Values["controller"]?.ToString() ?? "";
@@ -12,17 +13,81 @@
         dsAction.Contains(action, StringComparer.OrdinalIgnoreCase) ? "active" : "";
 
     var laQuanTri = User.IsInRole(SD.Role_Admin);
-    var laGiangVien = User.IsInRole(SD.Role_Teacher);
+    bool Co(string quyen) => User.CoQuyen(quyen);
 }
 
 <nav class="admin-sidebar nav flex-column nav-pills p-3 gap-1">
+    @if (Co(Quyen.ThongKeXem))
+    {
     <small class="text-uppercase text-white-50 fw-bold px-2 mt-3 mb-1" style="font-size:11px">Thống kê</small>
     <a class="nav-link text-white @ActiveHanhDong("ThongKe", "Index")"
        asp-area="Admin" asp-controller="ThongKe" asp-action="Index">
         <i class="bi bi-speedometer2 me-2"></i>Dashboard
     </a>
+    <a class="nav-link text-white @ActiveHanhDong("ThongKe", "KetQua")"
+       asp-area="Admin" asp-controller="ThongKe" asp-action="KetQua">
+        <i class="bi bi-clipboard2-data me-2"></i>Kết quả thi
+    </a>
+    <a class="nav-link text-white @ActiveHanhDong("ThongKe", "TruyCap")"
+       asp-area="Admin" asp-controller="ThongKe" asp-action="TruyCap">
+        <i class="bi bi-bar-chart-line me-2"></i>Lượt truy cập
+    </a>
+    <a class="nav-link text-white @ActiveHanhDong("ThongKe", "TrangDaTruyCap")"
+       asp-area="Admin" asp-controller="ThongKe" asp-action="TrangDaTruyCap">
+        <i class="bi bi-window-stack me-2"></i>Trang đã truy cập
+    </a>
+    <a class="nav-link text-white @ActiveHanhDong("ThongKe", "DangNhap")"
+       asp-area="Admin" asp-controller="ThongKe" asp-action="DangNhap">
+        <i class="bi bi-box-arrow-in-right me-2"></i>Sinh viên đăng nhập
+    </a>
+    <a class="nav-link text-white @ActiveHanhDong("ThongKe", "LuotThi")"
+       asp-area="Admin" asp-controller="ThongKe" asp-action="LuotThi">
+        <i class="bi bi-pencil-square me-2"></i>Số lượt thi
+    </a>
+    @if (laQuanTri)
+    {
+        <a class="nav-link text-white @ActiveHanhDong("ThongKe", "Online")"
+           asp-area="Admin" asp-controller="ThongKe" asp-action="Online">
+            <i class="bi bi-people me-2"></i>Người dùng online
+        </a>
+        <a class="nav-link text-white @ActiveHanhDong("ThongKe", "DiaChiIp", "TrangCuaIp")"
+           asp-area="Admin" asp-controller="ThongKe" asp-action="DiaChiIp">
+            <i class="bi bi-hdd-network me-2"></i>IP truy cập
+        </a>
+        <a class="nav-link text-white @ActiveHanhDong("ThongKe", "ThoiGianTruyCap")"
+           asp-area="Admin" asp-controller="ThongKe" asp-action="ThoiGianTruyCap">
+            <i class="bi bi-clock-history me-2"></i>Thời gian truy cập
+        </a>
+    }
 
+    }
+
+    @if (laQuanTri)
+    {
+        var soIpCanhBao = await BaoMatService.DemIpCanhBaoAsync();
+        <small class="text-uppercase text-white-50 fw-bold px-2 mt-3 mb-1" style="font-size:11px">Bảo mật</small>
+        <a class="nav-link text-white @ActiveHanhDong("BaoMat", "CanhBao")"
+           asp-area="Admin" asp-controller="BaoMat" asp-action="CanhBao">
+            <i class="bi bi-exclamation-triangle me-2"></i>Cảnh báo truy cập
+            @if (soIpCanhBao > 0)
+            {
+                <span class="badge text-bg-danger ms-1" title="IP bị cảnh báo trong 24 giờ qua, chưa chặn">@soIpCanhBao</span>
+            }
+        </a>
+        <a class="nav-link text-white @ActiveHanhDong("BaoMat", "DangNhapThatBai")"
+           asp-area="Admin" asp-controller="BaoMat" asp-action="DangNhapThatBai">
+            <i class="bi bi-person-x me-2"></i>Đăng nhập thất bại
+        </a>
+        <a class="nav-link text-white @ActiveHanhDong("BaoMat", "IpBiChan")"
+           asp-area="Admin" asp-controller="BaoMat" asp-action="IpBiChan">
+            <i class="bi bi-slash-circle me-2"></i>IP bị chặn
+        </a>
+    }
+
+    @if (laQuanTri || Co(Quyen.DanhMucQuanLy) || Co(Quyen.SinhVienQuanLy))
+    {
     <small class="text-uppercase text-white-50 fw-bold px-2 mt-3 mb-1" style="font-size:11px">Danh mục</small>
+    }
     @if (laQuanTri)
     {
         <a class="nav-link text-white @Active("Khoa")" asp-area="Admin" asp-controller="Khoa" asp-action="Index">
@@ -32,7 +97,7 @@
             <i class="bi bi-calendar3 me-2"></i>Năm học
         </a>
     }
-    @if(laQuanTri || laGiangVien)
+    @if (Co(Quyen.DanhMucQuanLy))
     {
     <a class="nav-link text-white @Active("BoMon")" asp-area="Admin" asp-controller="BoMon" asp-action="Index">
         <i class="bi bi-diagram-3 me-2"></i>Bộ môn
@@ -49,6 +114,9 @@
     <a class="nav-link text-white @Active("LopHocPhan")" asp-area="Admin" asp-controller="LopHocPhan" asp-action="Index">
         <i class="bi bi-person-check me-2"></i>Lớp học phần
     </a>
+    }
+    @if (Co(Quyen.SinhVienQuanLy))
+    {
     <a class="nav-link text-white @Active("SinhVien")" asp-area="Admin" asp-controller="SinhVien" asp-action="Index">
         <i class="bi bi-person-vcard me-2"></i>Sinh viên
     </a>
@@ -65,8 +133,11 @@
         <a class="nav-link text-white @Active("User")" asp-area="Admin" asp-controller="User" asp-action="Index">
             <i class="bi bi-shield-lock me-2"></i>Quản lý tài khoản
         </a>
+        <a class="nav-link text-white @Active("PhanQuyen")" asp-area="Admin" asp-controller="PhanQuyen" asp-action="Index">
+            <i class="bi bi-key me-2"></i>Phân quyền
+        </a>
     }
-    @if(laGiangVien || laQuanTri)
+    @if (Co(Quyen.CauHoiQuanLy))
     {
     <small class="text-uppercase text-white-50 fw-bold px-2 mt-3 mb-1" style="font-size:11px">Ngân hàng câu hỏi</small>
     <a class="nav-link text-white @Active("DanhMucCauHoi")" asp-area="Admin" asp-controller="DanhMucCauHoi" asp-action="Index">
@@ -78,24 +149,79 @@
     <a class="nav-link text-white @Active("DapAn")" asp-area="Admin" asp-controller="DapAn" asp-action="Index">
         <i class="bi bi-check2-square me-2"></i>Đáp án
     </a>
-
-    <small class="text-uppercase text-white-50 fw-bold px-2 mt-3 mb-1" style="font-size:11px">Thi</small>
-    <a class="nav-link text-white @Active("DeThi")" asp-area="Admin" asp-controller="DeThi" asp-action="Index">
-        <i class="bi bi-file-earmark-text me-2"></i>Đề thi
-    </a>
-    <a class="nav-link text-white @Active("CauHoiDeThi")" asp-area="Admin" asp-controller="CauHoiDeThi" asp-action="Index">
-        <i class="bi bi-list-ol me-2"></i>Câu hỏi đề thi
-    </a>
-    <a class="nav-link text-white @Active("LichThi")" asp-area="Admin" asp-controller="LichThi" asp-action="Index">
-        <i class="bi bi-calendar-event me-2"></i>Lịch thi
-    </a>
-
-    <small class="text-uppercase text-white-50 fw-bold px-2 mt-3 mb-1" style="font-size:11px">Quản lý kết quả</small>
-    <a class="nav-link text-white @Active("KetQuaThi")" asp-area="Admin" asp-controller="KetQuaThi" asp-action="Index">
-        <i class="bi bi-clipboard-data me-2"></i>Theo dõi kết quả thi
-    </a>
+    @if (laQuanTri)
+    {
+        <a class="nav-link text-white @Active("MucDoKho")" asp-area="Admin" asp-controller="MucDoKho" asp-action="Index">
+            <i class="bi bi-bar-chart-steps me-2"></i>Mức độ khó
+        </a>
     }
 
-   
+    }
 
+    @if (Co(Quyen.DeThiQuanLy) || Co(Quyen.LichThiXem))
+    {
+        <small class="text-uppercase text-white-50 fw-bold px-2 mt-3 mb-1" style="font-size:11px">Thi</small>
+    }
+    @if (Co(Quyen.DeThiQuanLy))
+    {
+        <a class="nav-link text-white @Active("DeThi")" asp-area="Admin" asp-controller="DeThi" asp-action="Index">
+            <i class="bi bi-file-earmark-text me-2"></i>Đề thi
+        </a>
+        <a class="nav-link text-white @Active("CauHoiDeThi")" asp-area="Admin" asp-controller="CauHoiDeThi" asp-action="Index">
+            <i class="bi bi-list-ol me-2"></i>Câu hỏi đề thi
+        </a>
+    }
+    @if (Co(Quyen.LichThiXemTatCa))
+    {
+        <a class="nav-link text-white @Active("KyThi")" asp-area="Admin" asp-controller="KyThi" asp-action="Index">
+            <i class="bi bi-calendar2-range me-2"></i>Kỳ thi
+        </a>
+    }
+    @if (Co(Quyen.LichThiXem))
+    {
+        <a class="nav-link text-white @Active("LichThi")" asp-area="Admin" asp-controller="LichThi" asp-action="Index">
+            <i class="bi bi-calendar-event me-2"></i>Lịch thi
+        </a>
+    }
+    @if (Co(Quyen.KetQuaTheoDoi))
+    {
+        <a class="nav-link text-white @Active("GiamSat")" asp-area="Admin" asp-controller="GiamSat" asp-action="Index">
+            <i class="bi bi-eye me-2"></i>Giám sát thi
+        </a>
+    }
+    @if (Co(Quyen.DeThiMoiGiangVien))
+    {
+        <a class="nav-link text-white @Active("PhongThi")" asp-area="Admin" asp-controller="PhongThi" asp-action="Index">
+            <i class="bi bi-door-open me-2"></i>Phòng thi
+        </a>
+        <a class="nav-link text-white @Active("CaThi")" asp-area="Admin" asp-controller="CaThi" asp-action="Index">
+            <i class="bi bi-clock me-2"></i>Ca thi
+        </a>
+    }
+    @if (Co(Quyen.KetQuaChamBai) || Co(Quyen.KetQuaXacNhan))
+    {
+        <small class="text-uppercase text-white-50 fw-bold px-2 mt-3 mb-1" style="font-size:11px">Chấm thi</small>
+    }
+    @if (Co(Quyen.KetQuaChamBai))
+    {
+        <a class="nav-link text-white @Active("ChamThi")" asp-area="Admin" asp-controller="ChamThi" asp-action="Index">
+            <i class="bi bi-pen me-2"></i>Chấm bài
+        </a>
+    }
+    @if (Co(Quyen.KetQuaChamBai) || Co(Quyen.KetQuaXacNhan))
+    {
+        <a class="nav-link text-white @Active("PhucKhao")" asp-area="Admin" asp-controller="PhucKhao" asp-action="Index">
+            <i class="bi bi-chat-square-text me-2"></i>Phúc khảo
+        </a>
+    }
+    @if (Co(Quyen.KetQuaTheoDoi))
+    {
+        <small class="text-uppercase text-white-50 fw-bold px-2 mt-3 mb-1" style="font-size:11px">Quản lý kết quả</small>
+        <a class="nav-link text-white @ActiveHanhDong("KetQuaThi", "Index", "Details", "BaiLam")" asp-area="Admin" asp-controller="KetQuaThi" asp-action="Index">
+            <i class="bi bi-clipboard-data me-2"></i>Theo dõi kết quả thi
+        </a>
+        <a class="nav-link text-white @ActiveHanhDong("KetQuaThi", "TraCuu")" asp-area="Admin" asp-controller="KetQuaThi" asp-action="TraCuu">
+            <i class="bi bi-search me-2"></i>Tra cứu kết quả
+        </a>
+    }
 </nav>

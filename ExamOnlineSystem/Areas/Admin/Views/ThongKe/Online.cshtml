@@ -1,0 +1,29 @@
+@using ExamOnlineSystem.Models.ViewModels
+@model ThongKeOnlineVM
+@{
+    ViewData["Title"] = "Người dùng online";
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+    <div>
+        <h3 class="text-black-50 mb-1"><i class="bi bi-people"></i> Người dùng online</h3>
+        <div class="small text-muted">
+            Có hoạt động trong @Model.SoPhutOnline phút gần nhất · tự cập nhật mỗi 30 giây
+        </div>
+    </div>
+    <a asp-action="Online" class="btn btn-outline-secondary">
+        <i class="bi bi-arrow-clockwise"></i> Làm mới
+    </a>
+</div>
+
+<div id="canh-bao-online" class="alert alert-warning small py-2 d-none" role="alert">
+    Không cập nhật được số liệu, đang hiển thị số liệu cũ.
+</div>
+
+<div id="noi-dung-online" data-url="@Url.Action("OnlineNoiDung")">
+    <partial name="_OnlineNoiDung" model="Model"/>
+</div>
+
+@section Scripts {
+    <script src="~/js/thongke-online.js" asp-append-version="true"></script>
+}

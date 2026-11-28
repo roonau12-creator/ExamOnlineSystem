@@ -1,0 +1,27 @@
+@* Hộp nhập cho thao tác của giám thị; giamsat-chung.js mở và gửi *@
+<div class="modal fade" id="hopThaoTac" tabindex="-1" aria-labelledby="hopThaoTacTen" aria-hidden="true">
+    <div class="modal-dialog">
+        <form class="modal-content" id="frmThaoTac">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="lanThiId" />
+            <div class="modal-header">
+                <h5 class="modal-title" id="hopThaoTacTen"></h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <div class="modal-body">
+                <div class="fw-semibold" id="ttThiSinh"></div>
+                <div class="small text-muted mb-3" id="ttGhiChu"></div>
+                <div class="mb-3" id="ttNhomPhut">
+                    <label for="ttPhut" class="form-label" id="ttNhanPhut">Số phút</label>
+                    <input type="number" class="form-control" id="ttPhut" name="phut" max="300" step="1" />
+                </div>
+                <label for="ttChu" class="form-label" id="ttNhanChu"></label>
+                <textarea class="form-control" id="ttChu" rows="3" maxlength="300" required></textarea>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Hủy</button>
+                <button type="submit" class="btn" id="ttGui"></button>
+            </div>
+        </form>
+    </div>
+</div>

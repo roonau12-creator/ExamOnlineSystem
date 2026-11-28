@@ -1,9 +1,7 @@
 @{
-    ViewData["Title"] = "Hồ sơ cá nhân";
+    ViewData["Title"] ??= "Hồ sơ sinh viên";
 }
-<div class="container-xl py-4">
-    <div class="alert alert-warning">
-        <i class="bi bi-exclamation-triangle"></i> Tài khoản của bạn chưa được gắn với hồ sơ sinh viên nào.
-        Vui lòng liên hệ phòng đào tạo.
-    </div>
+<div class="sp-card">
+    <partial name="_TrangThaiRong" model='new TrangThaiRongVM("bi-person-exclamation", "Tài khoản chưa gắn hồ sơ sinh viên",
+        "Tài khoản của bạn có vai trò sinh viên nhưng chưa được gắn với hồ sơ nào. Vui lòng liên hệ phòng đào tạo.")' />
 </div>

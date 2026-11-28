@@ -8,9 +8,7 @@
     var ketThuc = lt.ThoiGianKetThuc.ToLocalTime();
     var cungNgay = batDau.Date == ketThuc.Date;
 
-    var mau = Model.TrangThai == TrangThaiLichThi.SapDienRa ? "info"
-            : Model.TrangThai == TrangThaiLichThi.DangDienRa ? "success"
-            : "secondary";
+    var mau = TrangThaiLichThi.Mau(Model.TrangThai);
 
     // "1 giờ 20 phút", "2 ngày"
     string ConLai(int phut)
@@ -20,7 +18,9 @@
         return $"{Math.Max(phut, 0)} phút";
     }
 
-    var ghiChuTrangThai = Model.TrangThai == TrangThaiLichThi.SapDienRa ? "Bắt đầu sau " + ConLai(Model.ConLaiPhut)
+    var ghiChuTrangThai = Model.TrangThai == TrangThaiLichThi.Nhap ? "Sinh viên chưa thấy lịch này"
+                        : Model.TrangThai == TrangThaiLichThi.DaHuy ? "Không vào thi được"
+                        : Model.TrangThai == TrangThaiLichThi.SapDienRa ? "Bắt đầu sau " + ConLai(Model.ConLaiPhut)
                         : Model.TrangThai == TrangThaiLichThi.DangDienRa ? "Còn " + ConLai(Model.ConLaiPhut) + " nữa kết thúc"
                         : "Kết thúc lúc " + ketThuc.ToString("dd/MM/yyyy HH:mm");
 
@@ -31,6 +31,9 @@
 
     var soNam = Model.SinhViens.Count(s => s.GioiTinh);
     var soNu = Model.SinhViens.Count - soNam;
+    var thoiLuongThi = lt.ThoiLuongRieng ?? lt.DeThi?.ThoiLuong ?? 0; // thời gian làm bài áp dụng cho ca này
+    var duocXemDe = ExamOnlineSystem.Utility.PhanQuyen.CoQuyen(User, ExamOnlineSystem.Utility.Quyen.DeThiQuanLy);
+    var duocXemLop = ExamOnlineSystem.Utility.PhanQuyen.CoQuyen(User, ExamOnlineSystem.Utility.Quyen.DanhMucQuanLy);
 }
 
 @Html.AntiForgeryToken()
@@ -40,7 +43,40 @@
         <i class="bi bi-calendar-event"></i> Chi tiết lịch thi
         <span class="badge fs-6 align-middle text-bg-@mau">@Model.TrangThai</span>
     </h3>
-    <div class="d-flex gap-2">
+    <div class="d-flex flex-wrap gap-2">
+        @if (lt.TinhTrang == ExamOnlineSystem.Models.TinhTrangLichThi.CongBo &&
+             ExamOnlineSystem.Utility.PhanQuyen.CoQuyen(User, ExamOnlineSystem.Utility.Quyen.KetQuaTheoDoi))
+        {
+            <a asp-controller="GiamSat" asp-action="Lich" asp-route-id="@lt.Id" class="btn btn-outline-primary">
+                <i class="bi bi-eye"></i> Giám sát thi
+            </a>
+        }
+        @if (Model.CongBoDuoc)
+        {
+            <form asp-action="CongBo" asp-route-id="@lt.Id" method="post">
+                <button type="submit" class="btn btn-success"><i class="bi bi-megaphone"></i> Công bố</button>
+            </form>
+        }
+        @if (Model.KhoiPhucDuoc)
+        {
+            <form asp-action="KhoiPhuc" asp-route-id="@lt.Id" method="post">
+                <button type="submit" class="btn btn-warning"><i class="bi bi-arrow-counterclockwise"></i> Khôi phục về nháp</button>
+            </form>
+        }
+        @if (Model.VeNhapDuoc)
+        {
+            <form asp-action="ChuyenVeNhap" asp-route-id="@lt.Id" method="post">
+                <button type="submit" class="btn btn-outline-warning"><i class="bi bi-eye-slash"></i> Chuyển về nháp</button>
+            </form>
+        }
+        @if (Model.HuyDuoc)
+        {
+            <form asp-action="Huy" asp-route-id="@lt.Id" method="post" class="frm-ly-do"
+                  data-tieu-de="Hủy lịch thi?" data-nhac="Lý do hủy (sinh viên sẽ thấy)">
+                <input type="hidden" name="lyDo" />
+                <button type="submit" class="btn btn-outline-danger"><i class="bi bi-x-octagon"></i> Hủy lịch</button>
+            </form>
+        }
         @if (Model.SuaDuoc)
         {
             <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#modalThoiGian">
@@ -55,9 +91,27 @@
                 <i class="bi bi-trash3"></i> Xóa
             </button>
         }
+        @if (lt.KyThiId != null && duocXemDe)
+        {
+            <a asp-controller="KyThi" asp-action="Details" asp-route-id="@lt.KyThiId" class="btn btn-outline-secondary">
+                <i class="bi bi-calendar2-range"></i> Kỳ thi
+            </a>
+        }
         <a asp-action="Index" class="btn btn-secondary"><i class="bi bi-arrow-left"></i> Quay lại danh sách</a>
     </div>
 </div>
+
+@if (Model.TrangThai == TrangThaiLichThi.DaHuy)
+{
+    <div class="alert alert-danger"><i class="bi bi-x-octagon"></i> Lịch thi đã hủy. Lý do: <strong>@lt.LyDoHuy</strong></div>
+}
+else if (Model.TrangThai == TrangThaiLichThi.Nhap)
+{
+    <div class="alert alert-warning">
+        <i class="bi bi-eye-slash"></i> Lịch thi đang là <strong>bản nháp</strong>: sinh viên chưa thấy và chưa vào thi được.
+        @(Model.CongBoDuoc ? "Kiểm tra phòng, giám thị, danh sách thí sinh rồi bấm Công bố." : "")
+    </div>
+}
 
 @* Thống kê nhanh *@
 <div class="row g-3 mb-3">
@@ -72,7 +126,7 @@
         <div class="card border-primary h-100"><div class="card-body py-2">
             <div class="text-muted small">Khung giờ thi</div>
             <div class="fs-5 fw-bold text-primary">@Model.KhungGioPhut phút</div>
-            <div class="small text-muted">Làm bài @(lt.DeThi?.ThoiLuong ?? 0) phút</div>
+            <div class="small text-muted">Làm bài @thoiLuongThi phút</div>
         </div></div>
     </div>
     <div class="col-sm-6 col-lg-3">
@@ -99,6 +153,9 @@
             </div>
             <div class="card-body">
                 <dl class="row mb-0">
+                    <dt class="col-sm-4">Ca thi</dt>
+                    <dd class="col-sm-8">@(lt.CaThi?.TenCa ?? "Giờ tự nhập")</dd>
+
                     <dt class="col-sm-4">Thời gian bắt đầu</dt>
                     <dd class="col-sm-8">@batDau.ToString("dddd, dd/MM/yyyy HH:mm", new System.Globalization.CultureInfo("vi-VN"))</dd>
 
@@ -133,7 +190,7 @@
         <div class="card shadow-sm h-100">
             <div class="card-header bg-white d-flex justify-content-between align-items-center">
                 <h5 class="mb-0"><i class="bi bi-file-earmark-text"></i> Đề thi</h5>
-                @if (lt.DeThi != null)
+                @if (lt.DeThi != null && duocXemDe)
                 {
                     <div class="d-flex gap-1">
                         <a asp-controller="DeThi" asp-action="Details" asp-route-id="@lt.DeThiId" class="btn btn-sm btn-outline-primary">
@@ -163,16 +220,27 @@
                         <dd class="col-sm-7">@(string.IsNullOrWhiteSpace(Model.TenMonHoc) ? "—" : Model.TenMonHoc)</dd>
 
                         <dt class="col-sm-5">Thời gian làm bài</dt>
-                        <dd class="col-sm-7">@lt.DeThi.ThoiLuong phút</dd>
+                        <dd class="col-sm-7">@thoiLuongThi phút@(lt.ThoiLuongRieng != null ? $" (đề: {lt.DeThi.ThoiLuong})" : "")</dd>
 
                         <dt class="col-sm-5">Tổng điểm</dt>
-                        <dd class="col-sm-7 mb-0">@lt.DeThi.TongDiem.ToString("0.##")</dd>
+                        <dd class="col-sm-7">@((lt.TongDiemRieng ?? lt.DeThi.TongDiem).ToString("0.##"))@(lt.TongDiemRieng != null ? $" (đề: {lt.DeThi.TongDiem:0.##})" : "")</dd>
+
+                        <dt class="col-sm-5">Số câu mỗi lượt</dt>
+                        <dd class="col-sm-7 mb-0">@(lt.SoCauRieng?.ToString() ?? "Toàn bộ đề")</dd>
                     </dl>
                 }
             </div>
         </div>
     </div>
 </div>
+
+<partial name="_QuyTacThi" model="Model.LichThi" />
+
+<partial name="_PhongThi" model="Model" />
+
+<partial name="_GiamThi" model="Model" />
+
+<partial name="_GiamKhao" model="Model" />
 
 @* Lớp tham gia *@
 <div class="card shadow-sm mb-4">
@@ -209,9 +277,12 @@
                                 <td>@(string.IsNullOrWhiteSpace(lop.TenKhoa) ? "—" : lop.TenKhoa)</td>
                                 <td class="text-center">@lop.SoSinhVien</td>
                                 <td class="text-center">
-                                    <a asp-controller="Lop" asp-action="Details" asp-route-id="@lop.Id" class="btn btn-sm btn-outline-primary">
+                                    @if (duocXemLop)
+                                    {
+                                        <a asp-controller="Lop" asp-action="Details" asp-route-id="@lop.Id" class="btn btn-sm btn-outline-primary">
                                         <i class="bi bi-eye"></i> Xem lớp
                                     </a>
+                                    }
                                 </td>
                             </tr>
                         }
@@ -223,83 +294,7 @@
 </div>
 
 @* Danh sách sinh viên dự thi *@
-<div class="card shadow-sm">
-    <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <h5 class="mb-0"><i class="bi bi-person-lines-fill"></i> Danh sách sinh viên dự thi (@Model.SinhViens.Count)</h5>
-        <div class="d-flex flex-wrap gap-2">
-            <select id="locTrangThaiSv" class="form-select form-select-sm w-auto">
-                <option value="">-- Tất cả trạng thái --</option>
-                <option value="Chưa thi">Chưa thi</option>
-                <option value="Đang làm bài">Đang làm bài</option>
-                <option value="Đã nộp bài">Đã nộp bài</option>
-            </select>
-            @if (Model.Lops.Count > 1)
-            {
-                <select id="locLopSv" class="form-select form-select-sm w-auto">
-                    <option value="">-- Tất cả lớp --</option>
-                    @foreach (var lop in Model.Lops)
-                    {
-                        <option value="@lop.MaLop">@lop.MaLop - @lop.TenLop</option>
-                    }
-                </select>
-            }
-        </div>
-    </div>
-    <div class="card-body">
-        @if (Model.SinhViens.Count == 0)
-        {
-            <p class="text-muted mb-0"><i class="bi bi-info-circle"></i> Chưa có sinh viên nào trong các lớp tham gia.</p>
-        }
-        else
-        {
-            <table id="tblSinhVienDuThi" class="table table-bordered table-hover align-middle w-100">
-                <thead>
-                    <tr>
-                        <th class="bg-primary text-white-50 text-center">STT</th>
-                        <th class="bg-primary text-white-50">Mã sinh viên</th>
-                        <th class="bg-primary text-white-50">Họ tên</th>
-                        <th class="bg-primary text-white-50">Ngày sinh</th>
-                        <th class="bg-primary text-white-50">Giới tính</th>
-                        <th class="bg-primary text-white-50">Lớp</th>
-                        <th class="bg-primary text-white-50">Email</th>
-                        <th class="bg-primary text-white-50">Số điện thoại</th>
-                        <th class="bg-primary text-white-50 text-center">Trạng thái</th>
-                        <th class="bg-primary text-white-50 text-center">Bắt đầu</th>
-                        <th class="bg-primary text-white-50 text-center">Nộp bài</th>
-                        <th class="bg-primary text-white-50 text-center">Điểm</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @for (var i = 0; i < Model.SinhViens.Count; i++)
-                    {
-                        var sv = Model.SinhViens[i];
-                        var (ttNhan, ttMau) = sv.TrangThai switch
-                        {
-                            1 => ("Đang làm bài", "warning"),
-                            2 => ("Đã nộp bài", "success"),
-                            _ => ("Chưa thi", "secondary")
-                        };
-                        <tr>
-                            <td class="text-center">@(i + 1)</td>
-                            <td>@sv.MaSinhVien</td>
-                            <td>@sv.HoTen</td>
-                            <td data-order="@sv.NgaySinh.ToString("yyyyMMdd")">@sv.NgaySinh.ToString("dd/MM/yyyy")</td>
-                            @* GioiTinh: true = Nam, false = Nữ *@
-                            <td>@(sv.GioiTinh ? "Nam" : "Nữ")</td>
-                            <td>@sv.MaLop</td>
-                            <td>@sv.Email</td>
-                            <td>@sv.SoDienThoai</td>
-                            <td class="text-center"><span class="badge text-bg-@ttMau">@ttNhan</span></td>
-                            <td class="text-center">@(sv.ThoiGianBatDau.HasValue ? sv.ThoiGianBatDau.Value.ToLocalTime().ToString("dd/MM/yyyy HH:mm") : "—")</td>
-                            <td class="text-center">@(sv.ThoiGianNopBai.HasValue ? sv.ThoiGianNopBai.Value.ToLocalTime().ToString("dd/MM/yyyy HH:mm") : "—")</td>
-                            <td class="text-center fw-semibold">@(sv.Diem.HasValue ? sv.Diem.Value.ToString("0.##") : "—")</td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-        }
-    </div>
-</div>
+<partial name="_ThiSinh" model="Model" />
 
 @if (Model.SuaDuoc)
 {
@@ -315,7 +310,7 @@
 
     @* Modal thiết lập ngày giờ bắt đầu / kết thúc (lichthi-chitiet.js) *@
     <div class="modal fade" id="modalThoiGian" tabindex="-1" aria-labelledby="modalThoiGianLabel" aria-hidden="true"
-         data-id="@lt.Id" data-thoi-luong="@(lt.DeThi?.ThoiLuong ?? 0)" data-dang-dien-ra="@(dangDienRa ? "1" : "0")">
+         data-id="@lt.Id" data-thoi-luong="@thoiLuongThi" data-dang-dien-ra="@(dangDienRa ? "1" : "0")">
         <div class="modal-dialog modal-lg modal-dialog-centered">
             <div class="modal-content">
                 <div class="modal-header bg-primary text-white">
@@ -389,7 +384,7 @@
                                 {
                                     <span class="small text-muted me-1 align-self-center">Đặt theo bắt đầu:</span>
                                     <button type="button" class="btn btn-sm btn-outline-primary tg-kt-cong" data-phut="0">
-                                        + thời gian làm bài (@(lt.DeThi?.ThoiLuong ?? 0) phút)
+                                        + thời gian làm bài (@thoiLuongThi phút)
                                     </button>
                                     <button type="button" class="btn btn-sm btn-outline-secondary tg-kt-cong" data-phut="15">+ làm bài + 15 phút</button>
                                     <button type="button" class="btn btn-sm btn-outline-secondary tg-kt-cong" data-phut="30">+ làm bài + 30 phút</button>

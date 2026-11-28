@@ -1,7 +1,7 @@
-using System.Security.Claims;
 using ExamOnlineSystem.Business.Service.IService;
 using ExamOnlineSystem.Models;
 using ExamOnlineSystem.Models.ViewModels;
+using ExamOnlineSystem.Services;
 using ExamOnlineSystem.Utility;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
@@ -9,57 +9,131 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace ExamOnlineSystem.Areas.Customer.Controllers;
 
-// Hồ sơ cá nhân của sinh viên đang đăng nhập (không nhận id từ URL)
+// Hồ sơ cá nhân của sinh viên đang đăng nhập (không nhận id từ URL).
+// Sinh viên chỉ sửa được số điện thoại, địa chỉ và ảnh đại diện; mã SV, họ tên, khoa, lớp do nhà trường quản lý.
 [Area("Customer")]
-[Authorize(Roles = SD.Role_Student)]
-public class HoSoController : Controller
+[Authorize(Policy = Quyen.DuThi)]
+public class HoSoController : SinhVienControllerBase
 {
-    private readonly ISinhVienService _sinhVienService;
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly SignInManager<ApplicationUser> _signInManager;
+    private readonly AnhDaiDienStorage _anhDaiDien;
 
     public HoSoController(ISinhVienService sinhVienService, UserManager<ApplicationUser> userManager,
-        SignInManager<ApplicationUser> signInManager)
+        SignInManager<ApplicationUser> signInManager, AnhDaiDienStorage anhDaiDien) : base(sinhVienService)
     {
-        _sinhVienService = sinhVienService;
         _userManager = userManager;
         _signInManager = signInManager;
+        _anhDaiDien = anhDaiDien;
     }
 
     // GET: /Customer/HoSo
     public async Task<IActionResult> Index()
     {
         var vm = await TaoViewModelAsync();
-        return vm == null ? View("KhongCoHoSo") : View(vm);
+        return vm == null ? KhongCoHoSo() : View(vm);
     }
 
-    // POST: /Customer/HoSo/CapNhatLienHe
+    // GET: /Customer/HoSo/Edit
+    public async Task<IActionResult> Edit()
+    {
+        var sv = await LaySinhVienAsync();
+        if (sv == null)
+        {
+            return KhongCoHoSo();
+        }
+        return View(new ChinhSuaHoSoVM
+        {
+            SinhVien = sv,
+            LienHe = new CapNhatLienHeVM { SoDienThoai = sv.SoDienThoai, DiaChi = sv.DiaChi }
+        });
+    }
+
+    // POST: /Customer/HoSo/Edit – chỉ nhận các trường sinh viên được sửa (Bind theo tiền tố LienHe)
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> CapNhatLienHe([Bind(Prefix = nameof(HoSoSinhVienVM.LienHe))] CapNhatLienHeVM lienHe)
+    public async Task<IActionResult> Edit([Bind(Prefix = nameof(ChinhSuaHoSoVM.LienHe))] CapNhatLienHeVM lienHe)
     {
-        var sinhVienId = await SinhVienIdAsync();
-        if (sinhVienId == null)
+        var sv = await LaySinhVienAsync();
+        if (sv == null)
         {
-            return View("KhongCoHoSo");
+            return KhongCoHoSo();
         }
-
         if (!ModelState.IsValid)
         {
-            var vm = (await TaoViewModelAsync())!;
-            vm.LienHe = lienHe;
-            return View(nameof(Index), vm);
+            return View(new ChinhSuaHoSoVM { SinhVien = sv, LienHe = lienHe });
         }
 
-        await _sinhVienService.CapNhatSoDienThoaiAsync(sinhVienId.Value, lienHe.SoDienThoai);
-        TempData["success"] = "Đã cập nhật số điện thoại";
+        await SinhVienService.CapNhatLienHeAsync(sv.Id, lienHe.SoDienThoai, lienHe.DiaChi);
+        TempData["success"] = "Đã cập nhật hồ sơ";
         return RedirectToAction(nameof(Index));
     }
 
-    // POST: /Customer/HoSo/DoiMatKhau
+    // POST: /Customer/HoSo/DoiAnh – tải ảnh đại diện mới (JPG / PNG / WEBP, tối đa 2 MB)
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> DoiMatKhau([Bind(Prefix = nameof(HoSoSinhVienVM.DoiMatKhau))] DoiMatKhauVM doiMatKhau)
+    [RequestSizeLimit(AnhDaiDienStorage.KichThuocToiDa + 64 * 1024)]
+    public async Task<IActionResult> DoiAnh(IFormFile? anh)
+    {
+        var sinhVienId = await LaySinhVienIdAsync();
+        if (sinhVienId == null)
+        {
+            return KhongCoHoSo();
+        }
+
+        var (tenFile, loi) = await _anhDaiDien.LuuAsync(anh);
+        if (tenFile == null)
+        {
+            TempData["error"] = loi;
+            return RedirectToAction(nameof(Index));
+        }
+        var (success, anhCu) = await SinhVienService.CapNhatAnhDaiDienAsync(sinhVienId.Value, tenFile);
+        if (!success)
+        {
+            _anhDaiDien.Xoa(tenFile);
+            return NotFound();
+        }
+        _anhDaiDien.Xoa(anhCu);
+        TempData["success"] = "Đã cập nhật ảnh đại diện";
+        return RedirectToAction(nameof(Index));
+    }
+
+    // POST: /Customer/HoSo/XoaAnh – bỏ ảnh đại diện (dùng lại chữ cái đầu)
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> XoaAnh()
+    {
+        var sinhVienId = await LaySinhVienIdAsync();
+        if (sinhVienId == null)
+        {
+            return KhongCoHoSo();
+        }
+        var (_, anhCu) = await SinhVienService.CapNhatAnhDaiDienAsync(sinhVienId.Value, null);
+        _anhDaiDien.Xoa(anhCu);
+        TempData["success"] = "Đã xóa ảnh đại diện";
+        return RedirectToAction(nameof(Index));
+    }
+
+    // GET: /Customer/HoSo/AnhDaiDien – ảnh đại diện của chính mình (lưu ngoài wwwroot)
+    [ResponseCache(Duration = 300, Location = ResponseCacheLocation.Client)]
+    public async Task<IActionResult> AnhDaiDien()
+    {
+        var sv = await LaySinhVienAsync();
+        var duongDan = _anhDaiDien.DuongDan(sv?.AnhDaiDien);
+        if (duongDan == null || !System.IO.File.Exists(duongDan))
+        {
+            return NotFound();
+        }
+        return PhysicalFile(duongDan, AnhDaiDienStorage.ContentType(sv!.AnhDaiDien!));
+    }
+
+    // GET: /Customer/HoSo/ChangePassword
+    public IActionResult ChangePassword() => View(new DoiMatKhauVM());
+
+    // POST: /Customer/HoSo/ChangePassword
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ChangePassword(DoiMatKhauVM vm)
     {
         var user = await _userManager.GetUserAsync(User);
         if (user == null)
@@ -69,7 +143,7 @@ public class HoSoController : Controller
 
         if (ModelState.IsValid)
         {
-            var result = await _userManager.ChangePasswordAsync(user, doiMatKhau.MatKhauHienTai, doiMatKhau.MatKhauMoi);
+            var result = await _userManager.ChangePasswordAsync(user, vm.MatKhauHienTai, vm.MatKhauMoi);
             if (result.Succeeded)
             {
                 // Đổi mật khẩu làm mới security stamp -> đăng nhập lại để không bị đăng xuất ở phiên hiện tại
@@ -81,28 +155,21 @@ public class HoSoController : Controller
             foreach (var error in result.Errors)
             {
                 var truong = error.Code == "PasswordMismatch" ? nameof(DoiMatKhauVM.MatKhauHienTai) : nameof(DoiMatKhauVM.MatKhauMoi);
-                ModelState.AddModelError($"{nameof(HoSoSinhVienVM.DoiMatKhau)}.{truong}", DichLoiMatKhau(error));
+                ModelState.AddModelError(truong, LoiMatKhau.Dich(error));
             }
         }
-
-        var vm = await TaoViewModelAsync();
-        if (vm == null)
-        {
-            return View("KhongCoHoSo");
-        }
-        return View(nameof(Index), vm); // không trả lại mật khẩu về form
+        return View(new DoiMatKhauVM()); // không trả lại mật khẩu về form
     }
 
-    private async Task<int?> SinhVienIdAsync()
+    private async Task<SinhVien?> LaySinhVienAsync()
     {
-        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
-        return userId == null ? null : await _sinhVienService.GetSinhVienIdByUserIdAsync(userId);
+        var sinhVienId = await LaySinhVienIdAsync();
+        return sinhVienId == null ? null : await SinhVienService.GetSinhVienByIdAsync(sinhVienId.Value);
     }
 
     private async Task<HoSoSinhVienVM?> TaoViewModelAsync()
     {
-        var sinhVienId = await SinhVienIdAsync();
-        var sinhVien = sinhVienId == null ? null : await _sinhVienService.GetSinhVienByIdAsync(sinhVienId.Value);
+        var sinhVien = await LaySinhVienAsync();
         if (sinhVien == null)
         {
             return null;
@@ -114,20 +181,7 @@ public class HoSoController : Controller
             SinhVien = sinhVien,
             NgayTaoTaiKhoan = user?.NgayTao,
             LanDangNhapCuoi = user?.LanDangNhapCuoi,
-            LienHe = new CapNhatLienHeVM { SoDienThoai = sinhVien.SoDienThoai }
+            LienHe = new CapNhatLienHeVM { SoDienThoai = sinhVien.SoDienThoai, DiaChi = sinhVien.DiaChi }
         };
     }
-
-    // Thông báo lỗi mật khẩu của Identity bằng tiếng Việt
-    private static string DichLoiMatKhau(IdentityError error) => error.Code switch
-    {
-        "PasswordMismatch" => "Mật khẩu hiện tại không đúng",
-        "PasswordTooShort" => "Mật khẩu mới quá ngắn (ít nhất 6 ký tự)",
-        "PasswordRequiresDigit" => "Mật khẩu mới phải có ít nhất một chữ số (0-9)",
-        "PasswordRequiresLower" => "Mật khẩu mới phải có ít nhất một chữ thường",
-        "PasswordRequiresUpper" => "Mật khẩu mới phải có ít nhất một chữ hoa",
-        "PasswordRequiresNonAlphanumeric" => "Mật khẩu mới phải có ít nhất một ký tự đặc biệt",
-        "PasswordRequiresUniqueChars" => "Mật khẩu mới cần nhiều ký tự khác nhau hơn",
-        _ => error.Description
-    };
 }

@@ -1,0 +1,135 @@
+@using ExamOnlineSystem.Models.ViewModels
+@model TaoDeTuDongVM
+@{
+    ViewData["Title"] = "Tạo đề tự động";
+    var giaoVienHienTai = ViewData["GiaoVienHienTai"] as GiaoVien;
+    var loiMaTran = ViewData.ModelState[nameof(TaoDeTuDongVM.O)]?.Errors;
+}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h3 class="text-black-50 mb-0"><i class="bi bi-magic"></i> Tạo đề tự động</h3>
+    <a asp-action="Index" class="btn btn-secondary"><i class="bi bi-arrow-left"></i> Quay lại</a>
+</div>
+
+<form asp-action="TaoTuDong" method="post" id="frmTaoTuDong">
+    <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+
+    <div class="card shadow-sm mb-4">
+        <div class="card-header bg-primary text-white"><h5 class="mb-0">1. Thông tin đề</h5></div>
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-md-3">
+                    <label asp-for="MaDeThi" class="form-label"></label>
+                    <input asp-for="MaDeThi" class="form-control" placeholder="vd: CSDL-CK" />
+                    <div class="form-text">Nhiều đề thì mã được thêm -1, -2…</div>
+                    <span asp-validation-for="MaDeThi" class="text-danger"></span>
+                </div>
+                <div class="col-md-9">
+                    <label asp-for="TenDeThi" class="form-label"></label>
+                    <input asp-for="TenDeThi" class="form-control" placeholder="vd: Thi cuối kỳ Cơ sở dữ liệu" />
+                    <span asp-validation-for="TenDeThi" class="text-danger"></span>
+                </div>
+                <div class="col-md-4">
+                    <label asp-for="MonHocId" class="form-label"></label>
+                    <select asp-for="MonHocId" asp-items='ViewData["MonHocList"] as SelectList' class="form-select">
+                        <option value="0">-- Chọn môn học --</option>
+                    </select>
+                    <span asp-validation-for="MonHocId" class="text-danger"></span>
+                </div>
+                <div class="col-md-3">
+                    <label asp-for="LoaiDeThi" class="form-label"></label>
+                    <select asp-for="LoaiDeThi" class="form-select">
+                        <option value="1">Trắc nghiệm (gồm đúng/sai)</option>
+                        <option value="2">Tự luận</option>
+                        <option value="3">Kết hợp</option>
+                    </select>
+                </div>
+                <div class="col-6 col-md-2">
+                    <label asp-for="ThoiLuong" class="form-label"></label>
+                    <input asp-for="ThoiLuong" type="number" min="1" max="600" class="form-control" />
+                    <span asp-validation-for="ThoiLuong" class="text-danger"></span>
+                </div>
+                <div class="col-6 col-md-3">
+                    <label asp-for="TongDiem" class="form-label"></label>
+                    <input asp-for="TongDiem" type="number" step="0.25" min="0.25" class="form-control" />
+                    <span asp-validation-for="TongDiem" class="text-danger"></span>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label">Giảng viên</label>
+                    @if (giaoVienHienTai != null)
+                    {
+                        <input class="form-control" value="@giaoVienHienTai.HoTen (@giaoVienHienTai.MaGiaoVien)" disabled />
+                    }
+                    else
+                    {
+                        <select asp-for="GiaoVienId" asp-items='ViewData["GiaoVienList"] as SelectList' class="form-select">
+                            <option value="">-- Chọn giảng viên --</option>
+                        </select>
+                        <span asp-validation-for="GiaoVienId" class="text-danger"></span>
+                    }
+                </div>
+                <div class="col-6 col-md-2">
+                    <label asp-for="SoDe" class="form-label"></label>
+                    <input asp-for="SoDe" type="number" min="1" max="@TaoDeTuDongVM.SoDeToiDa" class="form-control" />
+                    <div class="form-text">Mỗi đề rút câu riêng.</div>
+                    <span asp-validation-for="SoDe" class="text-danger"></span>
+                </div>
+                <div class="col-6 col-md-4">
+                    <label asp-for="CachChiaDiem" class="form-label"></label>
+                    <select asp-for="CachChiaDiem" class="form-select">
+                        <option value="@CachChiaDiem.Deu">Chia đều cho các câu</option>
+                        <option value="@CachChiaDiem.TheoMucDo">Theo hệ số mức độ khó</option>
+                        <option value="@CachChiaDiem.TheoCauHoi">Theo điểm mặc định của câu</option>
+                    </select>
+                </div>
+                <div class="col-12">
+                    <div class="form-check form-check-inline">
+                        <input asp-for="TronCauHoi" class="form-check-input" />
+                        <label asp-for="TronCauHoi" class="form-check-label"></label>
+                    </div>
+                    <div class="form-check form-check-inline">
+                        <input asp-for="TronDapAn" class="form-check-input" />
+                        <label asp-for="TronDapAn" class="form-check-label"></label>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card shadow-sm">
+        <div class="card-header bg-white">
+            <h5 class="mb-0">2. Ma trận đề: phân bổ câu hỏi theo chủ đề và độ khó</h5>
+        </div>
+        <div class="card-body">
+            @if (loiMaTran != null && loiMaTran.Count > 0)
+            {
+                <div class="alert alert-danger py-2 small">
+                    <ul class="mb-0 ps-3">
+                        @foreach (var e in loiMaTran)
+                        {
+                            <li>@e.ErrorMessage</li>
+                        }
+                    </ul>
+                </div>
+            }
+            <p class="small text-muted">
+                Nhập số câu cần rút vào các ô. Số nhỏ bên dưới là số câu đang có. Chủ đề cha gồm cả câu của chủ đề con.
+                Chỉ cần phân bổ theo chủ đề thì dùng cột <strong>Bất kỳ</strong>; chỉ theo độ khó thì dùng hàng <strong>Mọi chủ đề</strong>.
+                Mỗi câu chỉ được rút một lần trong một đề.
+            </p>
+            @* Giá trị đã nhập (khi form bị trả về do lỗi) nằm trong data-chon; dethi-tudong.js dựng bảng *@
+            <div id="maTran" class="table-responsive" data-chon="@Json.Serialize(Model.O).ToString()">
+                <div class="text-muted">Chọn môn học để hiện ma trận.</div>
+            </div>
+            <div id="oAn"></div>
+        </div>
+        <div class="card-footer bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <span id="tongMaTran" class="fw-semibold">Chưa chọn câu nào</span>
+            <button type="submit" class="btn btn-primary"><i class="bi bi-magic"></i> Tạo đề</button>
+        </div>
+    </div>
+</form>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script src="~/js/dethi-tudong.js" asp-append-version="true"></script>
+}

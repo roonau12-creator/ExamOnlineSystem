@@ -29,6 +29,10 @@ public interface ILopHocPhanService
     // Số sinh viên hiện có trong lớp học phần
     Task<int> DemSinhVienAsync(int lopHocPhanId);
 
+    // Nhập từ file: mã đã có (không phân biệt hoa thường) thì cập nhật thông tin (không đụng tới phân công),
+    // chưa có thì thêm mới. Lưu một lần.
+    Task<(int Added, int Updated)> ImportLopHocPhanAsync(List<LopHocPhanImportRow> rows);
+
     // --- Phân công giảng viên ---
 
     // Giảng viên đã phân công, phụ trách lên trước rồi đến mã giảng viên

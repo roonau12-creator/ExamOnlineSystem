@@ -10,10 +10,12 @@ namespace ExamOnlineSystem.Business.Service;
 public partial class ThongKeService : IThongKeService
 {
     private readonly ApplicationDbContext _context;
+    private readonly NguoiDungOnlineTracker _online;
 
-    public ThongKeService(ApplicationDbContext context)
+    public ThongKeService(ApplicationDbContext context, NguoiDungOnlineTracker online)
     {
         _context = context;
+        _online = online;
     }
 
     public async Task<ThongKeGiaoVienTongQuanVM> GetThongKeGiaoVienAsync()
@@ -39,6 +41,13 @@ public partial class ThongKeService : IThongKeService
     {
         var bayGio = DateTime.UtcNow;
         var gv = await TruyVanGiaoVien(bayGio).FirstOrDefaultAsync(g => g.Id == giaoVienId);
+        if (gv != null)
+        {
+            gv.SoCauHoiTheoMucDo = await _context.CauHois.Where(c => c.GiaoVienId == giaoVienId)
+                .GroupBy(c => c.MucDo)
+                .Select(x => new { MucDo = x.Key, SoCau = x.Count() })
+                .ToDictionaryAsync(x => x.MucDo, x => x.SoCau);
+        }
         if (gv == null)
         {
             return null;
@@ -83,7 +92,8 @@ public partial class ThongKeService : IThongKeService
                 MaDeThi = l.DeThi!.MaDeThi,
                 TenMonHoc = l.DeThi!.MonHoc.TenMonHoc,
                 ThoiGianBatDau = l.ThoiGianBatDau,
-                ThoiGianKetThuc = l.ThoiGianKetThuc
+                ThoiGianKetThuc = l.ThoiGianKetThuc,
+                TinhTrang = l.TinhTrang
             })
             .AsNoTracking()
             .ToListAsync();
@@ -94,7 +104,7 @@ public partial class ThongKeService : IThongKeService
         {
             l.ThoiGianBatDau = DateTime.SpecifyKind(l.ThoiGianBatDau, DateTimeKind.Utc);
             l.ThoiGianKetThuc = DateTime.SpecifyKind(l.ThoiGianKetThuc, DateTimeKind.Utc);
-            l.TrangThai = TrangThaiLichThi.Tinh(l.ThoiGianBatDau, l.ThoiGianKetThuc, bayGio);
+            l.TrangThai = TrangThaiLichThi.Tinh(l.ThoiGianBatDau, l.ThoiGianKetThuc, bayGio, l.TinhTrang);
 
             var rows = theoLich[l.Id].ToList();
             l.SoSinhVien = rows.Count;
@@ -135,7 +145,7 @@ public partial class ThongKeService : IThongKeService
                 TenDanhMuc = grp.Key.TenDanhMuc,
                 TenMonHoc = grp.Key.TenMonHoc,
                 SoCauHoi = grp.Count(),
-                SoCauHoiTracNghiem = grp.Count(c => c.LoaiCauHoi == 1),
+                SoCauHoiTracNghiem = grp.Count(c => c.LoaiCauHoi != 2),
                 SoCauHoiTuLuan = grp.Count(c => c.LoaiCauHoi == 2)
             })
             .AsNoTracking()
@@ -175,12 +185,8 @@ public partial class ThongKeService : IThongKeService
                 NgayTaoTaiKhoan = g.ApplicationUser!.NgayTao,
 
                 SoCauHoi = _context.CauHois.Count(c => c.GiaoVienId == g.Id),
-                SoCauHoiTracNghiem = _context.CauHois.Count(c => c.GiaoVienId == g.Id && c.LoaiCauHoi == 1),
+                SoCauHoiTracNghiem = _context.CauHois.Count(c => c.GiaoVienId == g.Id && c.LoaiCauHoi != 2),
                 SoCauHoiTuLuan = _context.CauHois.Count(c => c.GiaoVienId == g.Id && c.LoaiCauHoi == 2),
-                SoCauHoiDe = _context.CauHois.Count(c => c.GiaoVienId == g.Id && c.MucDo == 1),
-                SoCauHoiTrungBinh = _context.CauHois.Count(c => c.GiaoVienId == g.Id && c.MucDo == 2),
-                SoCauHoiKho = _context.CauHois.Count(c => c.GiaoVienId == g.Id && c.MucDo == 3),
-                SoCauHoiRatKho = _context.CauHois.Count(c => c.GiaoVienId == g.Id && c.MucDo == 4),
                 SoDanhMucCauHoi = _context.CauHois.Where(c => c.GiaoVienId == g.Id)
                     .Select(c => c.DanhMucCauHoiId).Distinct().Count(),
 
@@ -190,10 +196,13 @@ public partial class ThongKeService : IThongKeService
                     .Select(d => d.MonHocId).Distinct().Count(),
 
                 SoLichThi = _context.LichThis.Count(l => l.GiaoVienId == g.Id),
-                SoLichThiSapDienRa = _context.LichThis.Count(l => l.GiaoVienId == g.Id && l.ThoiGianBatDau > bayGio),
+                SoLichThiSapDienRa = _context.LichThis.Count(l => l.GiaoVienId == g.Id &&
+                    l.TinhTrang == TinhTrangLichThi.CongBo && l.ThoiGianBatDau > bayGio),
                 SoLichThiDangDienRa = _context.LichThis.Count(l => l.GiaoVienId == g.Id &&
+                    l.TinhTrang == TinhTrangLichThi.CongBo &&
                     l.ThoiGianBatDau <= bayGio && l.ThoiGianKetThuc >= bayGio),
-                SoLichThiDaKetThuc = _context.LichThis.Count(l => l.GiaoVienId == g.Id && l.ThoiGianKetThuc < bayGio),
+                SoLichThiDaKetThuc = _context.LichThis.Count(l => l.GiaoVienId == g.Id &&
+                    l.TinhTrang == TinhTrangLichThi.CongBo && l.ThoiGianKetThuc < bayGio),
 
                 SoLopHocPhan = _context.LopHocPhanGiaoViens.Count(x => x.GiaoVienId == g.Id),
                 SoLopHocPhanPhuTrach = _context.LopHocPhanGiaoViens
@@ -207,7 +216,7 @@ public partial class ThongKeService : IThongKeService
     // Điểm ưu tiên trên SinhVienDuThi, chưa chấm thì lấy điểm lần thi gần nhất đã có điểm.
     private async Task<List<KetQuaDuThi>> LayKetQuaThiAsync(int? giaoVienId)
     {
-        var q = _context.SinhVienDuThis.AsQueryable();
+        var q = _context.SinhVienDuThis.Where(x => x.LichThi!.TinhTrang == TinhTrangLichThi.CongBo);
         if (giaoVienId.HasValue)
         {
             q = q.Where(x => x.LichThi!.GiaoVienId == giaoVienId.Value);
@@ -218,7 +227,8 @@ public partial class ThongKeService : IThongKeService
                 GiaoVienId = x.LichThi!.GiaoVienId,
                 LichThiId = x.LichThiId,
                 TrangThai = x.TrangThai,
-                TongDiem = x.LichThi!.DeThi!.TongDiem,
+                TongDiem = x.LichThi!.TongDiemRieng ?? x.LichThi!.DeThi!.TongDiem,
+                DiemDat = x.LichThi!.DiemDat,
                 Diem = x.Diem ?? _context.LanThis
                     .Where(l => l.SinhVienDuThiId == x.Id && l.Diem != null)
                     .OrderByDescending(l => l.LanThu)
@@ -245,7 +255,7 @@ public partial class ThongKeService : IThongKeService
             return;
         }
         vm.DiemTrungBinhHe10 = Math.Round(he10.Average(), 2);
-        vm.SoBaiDat = he10.Count(d => d >= 5);
+        vm.SoBaiDat = rows.Count(x => QuyDoiDiem.Dat(x.Diem, x.TongDiem, x.DiemDat));
     }
 
     private static List<ThongKeNhomVM> GomNhom(List<ThongKeGiaoVienVM> ds,
@@ -265,7 +275,7 @@ public partial class ThongKeService : IThongKeService
             .ThenBy(n => n.Ten)
             .ToList();
 
-    // Npgsql trả timestamptz với Kind=Utc; đặt lại cho chắc trước khi đổi sang giờ địa phương
+    // Giờ trong DB là UTC; đặt lại Kind cho chắc trước khi đổi sang giờ địa phương
     private static void ChuanHoaGio(ThongKeGiaoVienVM vm)
     {
         vm.NgayTaoTaiKhoan = DateTime.SpecifyKind(vm.NgayTaoTaiKhoan, DateTimeKind.Utc);
@@ -310,7 +320,7 @@ public partial class ThongKeService : IThongKeService
 
         var bayGio = DateTime.UtcNow;
         var lichThis = await _context.SinhVienDuThis
-            .Where(x => x.SinhVienId == sinhVienId)
+            .Where(x => x.SinhVienId == sinhVienId && x.LichThi!.TinhTrang != TinhTrangLichThi.Nhap)
             .OrderByDescending(x => x.LichThi!.ThoiGianBatDau)
             .Select(x => new KetQuaLichThiCuaSinhVienVM
             {
@@ -322,7 +332,8 @@ public partial class ThongKeService : IThongKeService
                 TenGiaoVien = x.LichThi!.GiaoVien!.HoTen,
                 ThoiGianBatDau = x.LichThi!.ThoiGianBatDau,
                 ThoiGianKetThuc = x.LichThi!.ThoiGianKetThuc,
-                TongDiem = x.LichThi!.DeThi!.TongDiem,
+                TinhTrang = x.LichThi!.TinhTrang,
+                TongDiem = x.LichThi!.TongDiemRieng ?? x.LichThi!.DeThi!.TongDiem,
                 TrangThai = x.TrangThai,
                 // Thời gian / điểm lấy ở SinhVienDuThi; chưa có thì lấy theo lần thi gần nhất
                 BatDauLamBai = x.ThoiGianBatDau ?? _context.LanThis
@@ -358,7 +369,7 @@ public partial class ThongKeService : IThongKeService
                 l.BatDauLamBai = DateTime.SpecifyKind(l.BatDauLamBai.Value, DateTimeKind.Utc);
             if (l.NopBai.HasValue)
                 l.NopBai = DateTime.SpecifyKind(l.NopBai.Value, DateTimeKind.Utc);
-            l.TrangThaiLich = TrangThaiLichThi.Tinh(l.ThoiGianBatDau, l.ThoiGianKetThuc, bayGio);
+            l.TrangThaiLich = TrangThaiLichThi.Tinh(l.ThoiGianBatDau, l.ThoiGianKetThuc, bayGio, l.TinhTrang);
         }
 
         var lopHocPhans = await _context.LopHocPhanSinhViens
@@ -426,7 +437,7 @@ public partial class ThongKeService : IThongKeService
     // Trạng thái + điểm từng lịch thi của sinh viên. sinhVienId = null: tất cả sinh viên.
     private async Task<List<KetQuaSinhVienRow>> LayKetQuaSinhVienAsync(int? sinhVienId)
     {
-        var q = _context.SinhVienDuThis.AsQueryable();
+        var q = _context.SinhVienDuThis.Where(x => x.LichThi!.TinhTrang == TinhTrangLichThi.CongBo);
         if (sinhVienId.HasValue)
         {
             q = q.Where(x => x.SinhVienId == sinhVienId.Value);
@@ -436,7 +447,8 @@ public partial class ThongKeService : IThongKeService
             {
                 SinhVienId = x.SinhVienId,
                 TrangThai = x.TrangThai,
-                TongDiem = x.LichThi!.DeThi!.TongDiem,
+                TongDiem = x.LichThi!.TongDiemRieng ?? x.LichThi!.DeThi!.TongDiem,
+                DiemDat = x.LichThi!.DiemDat,
                 SoLanThi = _context.LanThis.Count(l => l.SinhVienDuThiId == x.Id),
                 Diem = x.Diem ?? _context.LanThis
                     .Where(l => l.SinhVienDuThiId == x.Id && l.Diem != null)
@@ -469,7 +481,7 @@ public partial class ThongKeService : IThongKeService
         vm.DiemTrungBinhHe10 = Math.Round(he10.Average(), 2);
         vm.DiemCaoNhatHe10 = he10.Max();
         vm.DiemThapNhatHe10 = he10.Min();
-        vm.SoBaiDat = he10.Count(d => d >= 5);
+        vm.SoBaiDat = rows.Count(x => QuyDoiDiem.Dat(x.Diem, x.TongDiem, x.DiemDat));
     }
 
     private static List<ThongKeNhomSinhVienVM> GomNhomSinhVien(List<ThongKeSinhVienVM> ds,
@@ -529,6 +541,7 @@ public partial class ThongKeService : IThongKeService
 
     private class KetQuaSinhVienRow
     {
+        public double DiemDat { get; set; }
         public int SinhVienId { get; set; }
         public int TrangThai { get; set; }
         public double TongDiem { get; set; }
@@ -621,7 +634,7 @@ public partial class ThongKeService : IThongKeService
                 .Select(x => QuyDoiDiem.He10(x.Diem, x.TongDiem)!.Value)
                 .ToList();
             l.SoBaiCoDiem = he10.Count;
-            l.SoBaiDat = he10.Count(d => d >= 5);
+            l.SoBaiDat = rows.Count(x => QuyDoiDiem.Dat(x.Diem, x.TongDiem, x.DiemDat));
             l.DiemTrungBinhHe10 = he10.Count == 0 ? null : Math.Round(he10.Average(), 2);
         }
 
@@ -669,7 +682,7 @@ public partial class ThongKeService : IThongKeService
                 SoDanhMucCauHoi = _context.DanhMucCauHois.Count(d => d.MonHoc!.KhoaId == k.Id),
                 SoCauHoi = _context.CauHois.Count(c => c.DanhMucCauHoi.MonHoc!.KhoaId == k.Id),
                 SoCauHoiTracNghiem = _context.CauHois
-                    .Count(c => c.DanhMucCauHoi.MonHoc!.KhoaId == k.Id && c.LoaiCauHoi == 1),
+                    .Count(c => c.DanhMucCauHoi.MonHoc!.KhoaId == k.Id && c.LoaiCauHoi != 2),
                 SoCauHoiTuLuan = _context.CauHois
                     .Count(c => c.DanhMucCauHoi.MonHoc!.KhoaId == k.Id && c.LoaiCauHoi == 2),
                 SoDeThi = _context.DeThis.Count(d => d.MonHoc.KhoaId == k.Id),
@@ -677,6 +690,7 @@ public partial class ThongKeService : IThongKeService
 
                 SoLichThi = _context.LichThis.Count(l => l.GiaoVien!.BoMon!.KhoaId == k.Id),
                 SoLichThiDangDienRa = _context.LichThis.Count(l => l.GiaoVien!.BoMon!.KhoaId == k.Id &&
+                    l.TinhTrang == TinhTrangLichThi.CongBo &&
                     l.ThoiGianBatDau <= bayGio && l.ThoiGianKetThuc >= bayGio)
             })
             .AsNoTracking();
@@ -684,7 +698,7 @@ public partial class ThongKeService : IThongKeService
     // Lượt dự thi của sinh viên thuộc khoa. khoaId = null: tất cả khoa.
     private async Task<List<KetQuaKhoaRow>> LayKetQuaKhoaAsync(int? khoaId)
     {
-        var q = _context.SinhVienDuThis.AsQueryable();
+        var q = _context.SinhVienDuThis.Where(x => x.LichThi!.TinhTrang == TinhTrangLichThi.CongBo);
         if (khoaId.HasValue)
         {
             q = q.Where(x => x.SinhVien!.KhoaId == khoaId.Value);
@@ -696,7 +710,8 @@ public partial class ThongKeService : IThongKeService
                 LopId = x.SinhVien!.LopId,
                 SinhVienId = x.SinhVienId,
                 TrangThai = x.TrangThai,
-                TongDiem = x.LichThi!.DeThi!.TongDiem,
+                TongDiem = x.LichThi!.TongDiemRieng ?? x.LichThi!.DeThi!.TongDiem,
+                DiemDat = x.LichThi!.DiemDat,
                 Diem = x.Diem ?? _context.LanThis
                     .Where(l => l.SinhVienDuThiId == x.Id && l.Diem != null)
                     .OrderByDescending(l => l.LanThu)
@@ -726,11 +741,12 @@ public partial class ThongKeService : IThongKeService
         vm.DiemTrungBinhHe10 = Math.Round(he10.Average(), 2);
         vm.DiemCaoNhatHe10 = he10.Max();
         vm.DiemThapNhatHe10 = he10.Min();
-        vm.SoBaiDat = he10.Count(d => d >= 5);
+        vm.SoBaiDat = rows.Count(x => QuyDoiDiem.Dat(x.Diem, x.TongDiem, x.DiemDat));
     }
 
     private class KetQuaKhoaRow
     {
+        public double DiemDat { get; set; }
         public int KhoaId { get; set; }
         public int LopId { get; set; }
         public int SinhVienId { get; set; }
@@ -745,6 +761,7 @@ public partial class ThongKeService : IThongKeService
     public async Task<ThongKeBoMonTongQuanVM> GetThongKeBoMonAsync()
     {
         var ds = await TruyVanBoMon(DateTime.UtcNow).ToListAsync();
+        await NapCauHoiTheoMucDoAsync(ds);
         var ketQua = (await LayKetQuaBoMonAsync(null)).ToLookup(x => x.BoMonId);
         foreach (var b in ds)
         {
@@ -762,6 +779,7 @@ public partial class ThongKeService : IThongKeService
         }
         var ketQua = await LayKetQuaBoMonAsync(boMonId);
         ApDungKetQuaBoMon(bm, ketQua);
+        await NapCauHoiTheoMucDoAsync(new[] { bm });
 
         var giaoViens = await _context.GiaoViens
             .Where(g => g.BoMonId == boMonId)
@@ -820,6 +838,21 @@ public partial class ThongKeService : IThongKeService
     }
 
     // Số liệu nhân sự / chương trình của từng bộ môn (chưa gồm kết quả thi)
+    // Số câu hỏi theo mức độ của từng bộ môn (một truy vấn cho cả danh sách)
+    private async Task NapCauHoiTheoMucDoAsync(IReadOnlyCollection<ThongKeBoMonVM> boMons)
+    {
+        var ids = boMons.Select(b => b.Id).ToList();
+        var dem = await _context.CauHois
+            .Where(c => ids.Contains(c.DanhMucCauHoi.MonHoc!.BoMonId))
+            .GroupBy(c => new { c.DanhMucCauHoi.MonHoc!.BoMonId, c.MucDo })
+            .Select(x => new { x.Key.BoMonId, x.Key.MucDo, SoCau = x.Count() })
+            .ToListAsync();
+        foreach (var b in boMons)
+        {
+            b.SoCauHoiTheoMucDo = dem.Where(x => x.BoMonId == b.Id).ToDictionary(x => x.MucDo, x => x.SoCau);
+        }
+    }
+
     private IQueryable<ThongKeBoMonVM> TruyVanBoMon(DateTime bayGio) =>
         _context.BoMons
             .OrderBy(b => b.Khoa!.SoThuTu)
@@ -845,22 +878,15 @@ public partial class ThongKeService : IThongKeService
                 SoDanhMucCauHoi = _context.DanhMucCauHois.Count(d => d.MonHoc!.BoMonId == b.Id),
                 SoCauHoi = _context.CauHois.Count(c => c.DanhMucCauHoi.MonHoc!.BoMonId == b.Id),
                 SoCauHoiTracNghiem = _context.CauHois
-                    .Count(c => c.DanhMucCauHoi.MonHoc!.BoMonId == b.Id && c.LoaiCauHoi == 1),
+                    .Count(c => c.DanhMucCauHoi.MonHoc!.BoMonId == b.Id && c.LoaiCauHoi != 2),
                 SoCauHoiTuLuan = _context.CauHois
                     .Count(c => c.DanhMucCauHoi.MonHoc!.BoMonId == b.Id && c.LoaiCauHoi == 2),
-                SoCauHoiDe = _context.CauHois
-                    .Count(c => c.DanhMucCauHoi.MonHoc!.BoMonId == b.Id && c.MucDo == 1),
-                SoCauHoiTrungBinh = _context.CauHois
-                    .Count(c => c.DanhMucCauHoi.MonHoc!.BoMonId == b.Id && c.MucDo == 2),
-                SoCauHoiKho = _context.CauHois
-                    .Count(c => c.DanhMucCauHoi.MonHoc!.BoMonId == b.Id && c.MucDo == 3),
-                SoCauHoiRatKho = _context.CauHois
-                    .Count(c => c.DanhMucCauHoi.MonHoc!.BoMonId == b.Id && c.MucDo == 4),
                 SoDeThi = _context.DeThis.Count(d => d.MonHoc.BoMonId == b.Id),
                 SoDeThiDaPhatHanh = _context.DeThis.Count(d => d.MonHoc.BoMonId == b.Id && d.DaPhatHanh),
 
                 SoLichThi = _context.LichThis.Count(l => l.GiaoVien!.BoMonId == b.Id),
                 SoLichThiDangDienRa = _context.LichThis.Count(l => l.GiaoVien!.BoMonId == b.Id &&
+                    l.TinhTrang == TinhTrangLichThi.CongBo &&
                     l.ThoiGianBatDau <= bayGio && l.ThoiGianKetThuc >= bayGio)
             })
             .AsNoTracking();
@@ -868,7 +894,7 @@ public partial class ThongKeService : IThongKeService
     // Lượt dự thi của các lịch thi do giảng viên bộ môn phụ trách. boMonId = null: tất cả bộ môn.
     private async Task<List<KetQuaBoMonRow>> LayKetQuaBoMonAsync(int? boMonId)
     {
-        var q = _context.SinhVienDuThis.AsQueryable();
+        var q = _context.SinhVienDuThis.Where(x => x.LichThi!.TinhTrang == TinhTrangLichThi.CongBo);
         if (boMonId.HasValue)
         {
             q = q.Where(x => x.LichThi!.GiaoVien!.BoMonId == boMonId.Value);
@@ -878,7 +904,8 @@ public partial class ThongKeService : IThongKeService
             {
                 BoMonId = x.LichThi!.GiaoVien!.BoMonId,
                 TrangThai = x.TrangThai,
-                TongDiem = x.LichThi!.DeThi!.TongDiem,
+                TongDiem = x.LichThi!.TongDiemRieng ?? x.LichThi!.DeThi!.TongDiem,
+                DiemDat = x.LichThi!.DiemDat,
                 Diem = x.Diem ?? _context.LanThis
                     .Where(l => l.SinhVienDuThiId == x.Id && l.Diem != null)
                     .OrderByDescending(l => l.LanThu)
@@ -907,11 +934,12 @@ public partial class ThongKeService : IThongKeService
         vm.DiemTrungBinhHe10 = Math.Round(he10.Average(), 2);
         vm.DiemCaoNhatHe10 = he10.Max();
         vm.DiemThapNhatHe10 = he10.Min();
-        vm.SoBaiDat = he10.Count(d => d >= 5);
+        vm.SoBaiDat = rows.Count(x => QuyDoiDiem.Dat(x.Diem, x.TongDiem, x.DiemDat));
     }
 
     private class KetQuaBoMonRow
     {
+        public double DiemDat { get; set; }
         public int BoMonId { get; set; }
         public int TrangThai { get; set; }
         public double TongDiem { get; set; }
@@ -920,6 +948,7 @@ public partial class ThongKeService : IThongKeService
 
     private class KetQuaDuThi
     {
+        public double DiemDat { get; set; }
         public int GiaoVienId { get; set; }
         public int LichThiId { get; set; }
         public int TrangThai { get; set; }

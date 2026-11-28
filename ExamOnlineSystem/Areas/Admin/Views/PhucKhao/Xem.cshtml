@@ -1,0 +1,206 @@
+@using System.Globalization
+@using ExamOnlineSystem.Areas.Admin.Models
+@using ExamOnlineSystem.Models.ViewModels
+@using ExamOnlineSystem.Utility
+@model ChiTietPhucKhaoVM
+@{
+    var don = Model.Don;
+    var bai = Model.Bai;
+    ViewData["Title"] = "Phúc khảo · " + bai.HoTen;
+    var nhap = ViewData["Nhap"] as Dictionary<int, ChamCauVM>;
+    var loi = ViewData["Loi"] as string;
+    var deXuat = Model.DeXuat.ToDictionary(x => x.CauHoiLanThiId);
+    string Gio(DateTime t) => DateTime.SpecifyKind(t, DateTimeKind.Utc).ToLocalTime().ToString("dd/MM/yyyy HH:mm");
+}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+    <h3 class="text-black-50 mb-0">
+        <i class="bi bi-chat-square-text"></i> Phúc khảo
+        <span class="badge fs-6 align-middle text-bg-@PhucKhao.Mau(don.TrangThai)">@PhucKhao.TenTrangThai(don.TrangThai)</span>
+    </h3>
+    <a asp-action="Index" class="btn btn-secondary"><i class="bi bi-arrow-left"></i> Danh sách đơn</a>
+</div>
+<p class="text-muted">
+    <strong>@bai.HoTen</strong> (@bai.MaSinhVien) · @bai.TenLichThi · @bai.TenMonHoc · lượt @bai.LanThu ·
+    điểm hiện tại <strong id="diemHienTai">@(bai.Diem?.ToString("0.##") ?? "chưa đủ")</strong> / @bai.TongDiem.ToString("0.##")
+</p>
+
+@if (loi != null)
+{
+    <div class="alert alert-danger"><i class="bi bi-exclamation-octagon"></i> @loi</div>
+}
+@if (Model.NgayXacNhan == null && PhucKhao.DangMo(don.TrangThai))
+{
+    <div class="alert alert-warning">Kết quả lịch thi đang bị hủy xác nhận: sinh viên tạm không thấy điểm.</div>
+}
+
+<div class="row g-3 mb-3">
+    <div class="col-lg-7">
+        <div class="card shadow-sm h-100">
+            <div class="card-header bg-white"><h5 class="mb-0">Yêu cầu của thí sinh</h5></div>
+            <div class="card-body">
+                <div class="small text-muted mb-2">Gửi lúc @Gio(don.NgayGui)</div>
+                <div style="white-space: pre-line">@don.LyDo</div>
+                @if (don.TrangThai == PhucKhao.DaTiepNhan && don.GhiChuTraLai != null)
+                {
+                    <div class="alert alert-danger mt-3 mb-0"><strong>Bị trả lại:</strong> @don.GhiChuTraLai</div>
+                }
+                @if (don.TrangThai is PhucKhao.ChapNhan or PhucKhao.TuChoi)
+                {
+                    <hr />
+                    <div><strong>Kết quả:</strong> @don.DiemTruoc?.ToString("0.##") → @don.DiemSau?.ToString("0.##") · duyệt bởi @don.TenNguoiXuLy</div>
+                    <div style="white-space: pre-line"><strong>Phản hồi cho thí sinh:</strong> @don.PhanHoi</div>
+                }
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-5">
+        <div class="card shadow-sm h-100">
+            <div class="card-header bg-white"><h5 class="mb-0">Tiến trình</h5></div>
+            <div class="card-body small">
+                <ul class="list-unstyled mb-0">
+                    <li class="mb-2"><i class="bi bi-send me-1"></i><strong>Thí sinh gửi đơn</strong> <span class="text-muted">· @Gio(don.NgayGui)</span></li>
+                    @foreach (var b in Model.CacBuoc)
+                    {
+                        <li class="mb-2">
+                            <i class="bi bi-check2-circle me-1"></i><strong>@PhucKhaoBuoc.TenBuoc(b.Buoc)</strong>
+                            <span class="text-muted">· @b.TenNguoiThucHien · @Gio(b.ThoiDiem)</span>
+                            @if (b.GhiChu != null)
+                            {
+                                <div class="ms-4" style="white-space: pre-line">@b.GhiChu</div>
+                            }
+                        </li>
+                    }
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+
+@* ===== Thao tác theo trạng thái ===== *@
+@if (don.TrangThai == PhucKhao.ChoXuLy)
+{
+    <div class="alert alert-info d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <span>@(Model.TiepNhanDuoc ? "Đơn chưa có người nhận. Tiếp nhận để xem lại bài và đề xuất." : "Đơn chờ giám khảo của lịch thi tiếp nhận.")</span>
+        @if (Model.TiepNhanDuoc)
+        {
+            <form asp-action="TiepNhan" asp-route-id="@don.Id" method="post">
+                <button type="submit" class="btn btn-primary"><i class="bi bi-hand-index"></i> Tiếp nhận</button>
+            </form>
+        }
+    </div>
+}
+else if (don.TrangThai == PhucKhao.DaTiepNhan)
+{
+    <div class="alert alert-info d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <span>
+            @(Model.DeXuatDuoc
+                ? "Bạn đang xử lý đơn này. Xem lại bài bên dưới, sửa điểm nếu cần rồi gửi đề xuất."
+                : $"{don.TenNguoiTiepNhan} đang chấm lại.")
+        </span>
+        @if (Model.TraDonDuoc)
+        {
+            <form asp-action="TraDon" asp-route-id="@don.Id" method="post" class="d-flex gap-2"
+                  onsubmit="return confirm('Trả đơn về trạng thái chờ tiếp nhận? Đề xuất đã soạn sẽ bị bỏ.')">
+                <input name="ghiChu" class="form-control form-control-sm" maxlength="1000" placeholder="Ghi chú (không bắt buộc)" aria-label="Ghi chú trả đơn" />
+                <button type="submit" class="btn btn-sm btn-outline-secondary text-nowrap">@(Model.LaNguoiDeXuat ? "Trả đơn" : "Thu hồi đơn")</button>
+            </form>
+        }
+    </div>
+}
+else if (don.TrangThai == PhucKhao.ChoPheDuyet)
+{
+    <div class="card shadow-sm border-primary mb-3">
+        <div class="card-header bg-white">
+            <h5 class="mb-0">Đề xuất của @don.TenNguoiTiepNhan:
+                <span class="badge text-bg-@(don.DeXuatChapNhan == true ? "success" : "secondary")">@(don.DeXuatChapNhan == true ? "Điều chỉnh điểm" : "Giữ nguyên điểm")</span>
+            </h5>
+        </div>
+        <div class="card-body">
+            @if (Model.DeXuat.Count > 0)
+            {
+                <div class="table-responsive">
+                    <table class="table table-sm table-bordered align-middle">
+                        <thead><tr><th class="text-center">Câu</th><th class="text-center">Điểm hiện tại → đề xuất</th><th>Nhận xét đề xuất</th></tr></thead>
+                        <tbody>
+                            @foreach (var x in Model.DeXuat)
+                            {
+                                <tr>
+                                    <td class="text-center"><a href="#cau-@x.ThuTu">@x.ThuTu</a></td>
+                                    <td class="text-center">
+                                        @if (x.DiemMoi != null)
+                                        {
+                                            <span>@(x.DiemCu?.ToString("0.##") ?? "—") → <strong>@x.DiemMoi.Value.ToString("0.##")</strong></span>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted">không đổi</span>
+                                        }
+                                    </td>
+                                    <td style="white-space: pre-line">@x.NhanXet</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            <div class="mb-3" style="white-space: pre-line"><strong>Phản hồi sẽ gửi thí sinh:</strong> @don.PhanHoiDeXuat</div>
+            @if (Model.PheDuyetDuoc)
+            {
+                <div class="d-flex flex-wrap gap-3 align-items-start">
+                    <form asp-action="PheDuyet" asp-route-id="@don.Id" method="post"
+                          onsubmit="return confirm('Phê duyệt đề xuất? Kết quả sẽ được gửi tới thí sinh.')">
+                        <button type="submit" class="btn btn-success"><i class="bi bi-patch-check"></i> Phê duyệt</button>
+                    </form>
+                    <form asp-action="TraLai" asp-route-id="@don.Id" method="post" class="d-flex flex-grow-1 gap-2">
+                        <input name="ghiChu" class="form-control" maxlength="1000" required placeholder="Lý do trả lại" aria-label="Lý do trả lại" />
+                        <button type="submit" class="btn btn-outline-danger text-nowrap"><i class="bi bi-arrow-return-left"></i> Trả lại</button>
+                    </form>
+                </div>
+            }
+            else if (Model.LaNguoiDeXuat)
+            {
+                <div class="text-muted"><i class="bi bi-hourglass-split"></i> Chờ người khác phê duyệt (người đề xuất không tự duyệt được).</div>
+            }
+            else
+            {
+                <div class="text-muted"><i class="bi bi-hourglass-split"></i> Chờ giảng viên phụ trách hoặc cán bộ quản lý thi phê duyệt.</div>
+            }
+        </div>
+    </div>
+}
+
+<h5 class="mt-4">Bài làm</h5>
+@if (Model.DeXuatDuoc)
+{
+    <form asp-action="DeXuat" asp-route-id="@don.Id" method="post" id="frmDeXuat">
+        @for (var i = 0; i < bai.CauHois.Count; i++)
+        {
+            var c = bai.CauHois[i];
+            // Ưu tiên giá trị vừa nhập, rồi tới đề xuất cũ (khi bị trả lại)
+            var gt = nhap?.GetValueOrDefault(c.CauHoiLanThiId)
+                     ?? (deXuat.TryGetValue(c.CauHoiLanThiId, out var x)
+                         ? new ChamCauVM { Diem = (x.DiemMoi ?? c.DiemCham)?.ToString("0.##", CultureInfo.InvariantCulture), NhanXet = x.NhanXet }
+                         : null);
+            <partial name="_CauCham" model="CauChamVM.Tao(c, i, true, gt)" />
+        }
+        <div class="card shadow-sm mb-3">
+            <div class="card-body">
+                <label for="phanHoi" class="form-label">Phản hồi cho thí sinh <span class="text-muted small">(bắt buộc; gửi đi khi được phê duyệt)</span></label>
+                <textarea id="phanHoi" name="phanHoi" class="form-control mb-3" rows="3" maxlength="1000">@(ViewData["PhanHoi"] as string ?? don.PhanHoiDeXuat)</textarea>
+                <button type="submit" name="chapNhan" value="true" class="btn btn-success"><i class="bi bi-pencil-square"></i> Đề xuất điều chỉnh điểm</button>
+                <button type="submit" name="chapNhan" value="false" class="btn btn-outline-secondary"><i class="bi bi-dash-circle"></i> Đề xuất giữ nguyên điểm</button>
+            </div>
+        </div>
+    </form>
+}
+else
+{
+    for (var i = 0; i < bai.CauHois.Count; i++)
+    {
+        <partial name="_CauCham" model="CauChamVM.Tao(bai.CauHois[i], i, false, null)" />
+    }
+}
+
+@section Scripts {
+    <partial name="_KiemTraDiem" />
+}

@@ -3,8 +3,8 @@ $(function () {
     var $table = $("#tblSinhVienDuThi");
     if ($table.length) {
         var dataTable = $table.DataTable({
-            order: [[5, "asc"], [1, "asc"]],
-            columnDefs: [{ targets: 0, orderable: false, searchable: false }],
+            order: [[1, "asc"], [6, "asc"], [2, "asc"]], // số báo danh, lớp, mã sinh viên
+            columnDefs: [{ targets: 0, orderable: false, searchable: false }, { targets: "cot-thao-tac", orderable: false, searchable: false }],
             pageLength: 25,
             lengthMenu: [10, 25, 50, 100],
             language: {
@@ -27,16 +27,55 @@ $(function () {
             });
         }).draw();
 
-        // Lọc đúng nguyên mã lớp (cột 5) và trạng thái (cột 8)
+        // Lọc đúng nguyên mã lớp (cột 6), phòng (cột 7) và trạng thái (cột 10)
         $("#locLopSv").on("change", function () {
             var regex = this.value ? "^" + $.fn.dataTable.util.escapeRegex(this.value) + "$" : "";
-            dataTable.column(5).search(regex, true, false).draw();
+            dataTable.column(6).search(regex, true, false).draw();
+        });
+        $("#locPhongSv").on("change", function () {
+            var regex = this.value ? "^" + $.fn.dataTable.util.escapeRegex(this.value) + "$" : "";
+            dataTable.column(7).search(regex, true, false).draw();
         });
         $("#locTrangThaiSv").on("change", function () {
             var regex = this.value ? "^" + $.fn.dataTable.util.escapeRegex(this.value) + "$" : "";
-            dataTable.column(8).search(regex, true, false).draw();
+            dataTable.column(10).search(regex, true, false).draw();
         });
     }
+
+    // ===== Thao tác cần xác nhận (.frm-xac-nhan) hoặc cần lý do (.frm-ly-do, điền vào ô lyDo) =====
+    // Gắn vào document vì DataTable chỉ giữ trong trang các dòng đang hiển thị
+    $(document).on("submit", "form.frm-xac-nhan, form.frm-ly-do", function (e) {
+        e.preventDefault();
+        var form = this;
+        var canLyDo = $(form).hasClass("frm-ly-do");
+        var tuyChon = {
+            title: $(form).data("tieu-de"),
+            icon: "warning",
+            showCancelButton: true,
+            confirmButtonText: "Đồng ý",
+            cancelButtonText: "Đóng",
+            reverseButtons: true
+        };
+        if (canLyDo) {
+            tuyChon.input = "textarea";
+            tuyChon.inputLabel = $(form).data("nhac");
+            tuyChon.inputAttributes = { maxlength: 500 };
+            tuyChon.inputValidator = function (v) {
+                return $.trim(v) ? undefined : "Vui lòng nhập lý do";
+            };
+        } else {
+            tuyChon.text = $(form).data("nhac");
+        }
+        Swal.fire(tuyChon).then(function (r) {
+            if (!r.isConfirmed) {
+                return;
+            }
+            if (canLyDo) {
+                $(form).find('input[name="lyDo"]').val(r.value);
+            }
+            form.submit(); // gửi thẳng, không chạy lại sự kiện submit
+        });
+    });
 
     // ===== Thiết lập thời gian (modal) =====
     var $modal = $("#modalThoiGian");

@@ -18,7 +18,6 @@ $(function () {
     var daChon = [];                   // [{ cauHoiId, diem }] theo thứ tự tick
     var chonBanDau = ($khung.data("chon") || []).map(function (c) { return { cauHoiId: c.cauHoiId, diem: c.diem }; });
     var lanDau = true;
-    var mauMucDo = { 1: "success", 2: "info", 3: "warning", 4: "danger" };
 
     function escapeHtml(value) {
         return $("<div>").text(value == null ? "" : value).html();
@@ -130,7 +129,7 @@ $(function () {
                            '<div><span class="text-muted">#' + c.id + '</span> ' + escapeHtml(rutGon(c.noiDung, 120)) + '</div>' +
                            '<div class="small mt-1">' +
                                '<span class="badge text-bg-light border">' + escapeHtml(c.tenLoaiCauHoi) + '</span> ' +
-                               '<span class="badge text-bg-' + (mauMucDo[c.mucDo] || "secondary") + '">' + escapeHtml(c.tenMucDo) + '</span> ' +
+                               '<span class="badge text-bg-' + (c.mauMucDo || "secondary") + '">' + escapeHtml(c.tenMucDo) + '</span> ' +
                                '<span class="text-muted">' + escapeHtml(c.danhMuc) + ' · mặc định ' + c.diemMacDinh + 'đ</span>' +
                                (c.lyDo ? ' <span class="text-danger">(' + escapeHtml(c.lyDo) + ')</span>' : '') +
                            '</div>' +

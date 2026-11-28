@@ -4,31 +4,45 @@
 @{
     var k = Model.KyThi;
     var sv = Model.SinhVien;
-    ViewData["Title"] = "Xác nhận vào thi";
+    ViewData["Title"] = "Thông tin & quy định kỳ thi";
+    ViewData["Nav"] = "cothethi";
+    ViewData["Breadcrumb"] = new[]
+    {
+        new MucDuongDan("Kỳ thi có thể tham gia", Url.Action("CoTheThi")),
+        new MucDuongDan(k.TenLichThi, Url.Action("ChiTiet", new { id = k.LichThiId })),
+        new MucDuongDan("Vào thi")
+    };
     var bd = k.ThoiGianBatDau.ToLocalTime();
     var kt = k.ThoiGianKetThuc.ToLocalTime();
     var giayDenGioMo = (k.ThoiGianBatDau - DateTime.UtcNow).TotalSeconds;
 }
 
-@* Layout công khai không bọc nội dung trong container -> tự bọc để có lề, không tràn ngang *@
-<div class="container-xl py-4">
+<div class="sp-page">
     <div class="row justify-content-center">
-        <div class="col-lg-9 col-xl-8">
-            <a asp-action="ChiTiet" asp-route-id="@k.LichThiId" class="small text-decoration-none">
-                <i class="bi bi-arrow-left"></i> Chi tiết kỳ thi
-            </a>
-            <h3 class="mt-2 mb-1"><i class="bi bi-shield-check"></i> Xác nhận vào thi</h3>
-            <div class="text-muted mb-3">@k.TenLichThi</div>
+        <div class="col-xl-9">
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                <span class="sp-code">LT@(k.LichThiId.ToString("0000"))</span>
+                <h2 class="h4 fw-semibold mb-0">@k.TenLichThi</h2>
+            </div>
+            <div class="text-muted mb-3">@k.MaMonHoc – @k.TenMonHoc · Giảng viên @k.GiaoVien</div>
 
             @* ===== Thí sinh & kỳ thi ===== *@
-            <div class="card shadow-sm mb-3">
-                <div class="card-body">
+            <div class="sp-card mb-3">
+                <div class="sp-card-body">
                     <div class="row g-3">
                         <div class="col-md-6">
                             <div class="text-uppercase text-muted small fw-bold mb-1">Thí sinh</div>
                             <div class="fw-semibold">@sv.HoTen</div>
                             <div class="small text-muted">Mã SV @sv.MaSinhVien · Lớp @(sv.Lop?.MaLop ?? "—")</div>
                             <div class="small text-muted">Ngày sinh @sv.NgaySinh.ToString("dd/MM/yyyy")</div>
+                            @if (k.SoBaoDanh != null)
+                            {
+                                <div class="small">Số báo danh <strong>@k.SoBaoDanh.Value.ToString("000")</strong></div>
+                            }
+                            @if (k.PhongThi != null)
+                            {
+                                <div class="small">Phòng thi <strong>@k.PhongThi</strong>@(k.DiaDiemPhong == null ? "" : " · " + k.DiaDiemPhong)</div>
+                            }
                         </div>
                         <div class="col-md-6">
                             <div class="text-uppercase text-muted small fw-bold mb-1">Kỳ thi</div>
@@ -42,9 +56,9 @@
             </div>
 
             @* ===== Kiểm tra tự động ===== *@
-            <div class="card shadow-sm mb-3">
-                <div class="card-header bg-white d-flex justify-content-between align-items-center">
-                    <h5 class="mb-0"><i class="bi bi-list-check"></i> Kiểm tra trước khi thi</h5>
+            <div class="sp-card mb-3">
+                <div class="sp-card-header d-flex justify-content-between align-items-center">
+                    <h2 class="sp-card-title"><i class="bi bi-list-check"></i> Kiểm tra trước khi thi</h2>
                     @if (Model.SanSang)
                     {
                         <span class="badge text-bg-success"><i class="bi bi-check-circle"></i> Đủ điều kiện</span>
@@ -76,23 +90,75 @@
             </div>
 
             @* ===== Cam kết + nút bắt đầu ===== *@
-            <div class="card shadow-sm">
-                <div class="card-header bg-white"><h5 class="mb-0"><i class="bi bi-journal-check"></i> Quy định phòng thi</h5></div>
-                <div class="card-body">
+            <div class="sp-card">
+                <div class="sp-card-header"><h2 class="sp-card-title"><i class="bi bi-journal-check"></i> Quy định phòng thi</h2></div>
+                <div class="sp-card-body">
                     <ul class="small ps-3">
-                        <li>Bài làm có @k.ThoiLuong phút kể từ lúc bấm bắt đầu, và phải nộp trước @kt.ToString("HH:mm").</li>
+                        <li>Chỉ bắt đầu làm bài được trong khung giờ thi (@bd.ToString("HH:mm") – @kt.ToString("HH:mm"), @bd.ToString("dd/MM/yyyy")).</li>
+                        <li>Đồng hồ bắt đầu chạy khi bạn bấm bắt đầu: bài làm có @k.ThoiLuong phút và phải nộp trước @kt.ToString("HH:mm"). Thời gian do máy chủ tính, thoát ra hay tải lại trang không dừng đồng hồ.</li>
+                        <li>Câu trả lời được tự động lưu sau mỗi lần chọn hoặc ngừng nhập. Vào lại bài sẽ khôi phục các câu đã lưu.</li>
+                        <li>Hết giờ, bài được tự động nộp với các câu đã lưu.</li>
+                        <li>Bài đã nộp không sửa được nữa.</li>
+                        <li>Mỗi lúc chỉ có một lượt làm bài đang mở cho kỳ thi này; không mở bài thi trên nhiều thiết bị hay nhiều tab.</li>
                         <li>Tự làm bài, không trao đổi với người khác, không dùng tài liệu khi đề không cho phép.</li>
                         <li>Giữ kết nối mạng ổn định.</li>
-                        <li class="text-danger fw-semibold">Không mở hoặc chuyển sang tab, cửa sổ khác (kể cả thu nhỏ trình duyệt) trong lúc thi. Vi phạm sẽ bị đình chỉ ngay và không được làm bài tiếp.</li>
+                        @if (k.KiemTraRoiTab)
+                        {
+                            <li class="text-danger fw-semibold">
+                                Không mở hoặc chuyển sang tab, cửa sổ khác (kể cả thu nhỏ trình duyệt) trong lúc thi.
+                                @(k.SoLanCanhBaoRoiTab == 0
+                                    ? "Vi phạm sẽ bị đình chỉ ngay và không được làm bài tiếp."
+                                    : $"Bạn được cảnh báo {k.SoLanCanhBaoRoiTab} lần, lần tiếp theo sẽ bị đình chỉ.")
+                            </li>
+                        }
+                        @if (k.ChanSaoChep)
+                        {
+                            <li>Trang làm bài không cho sao chép, dán và bấm chuột phải.</li>
+                        }
+                        @if (k.YeuCauToanManHinh)
+                        {
+                            <li>Làm bài ở chế độ toàn màn hình; mỗi lần thoát ra đều được ghi lại và báo giám thị.</li>
+                        }
+                        <li>Hệ thống ghi nhật ký quá trình làm bài (thời điểm thao tác, địa chỉ IP, trình duyệt, mất kết nối, rời cửa sổ, sao chép / dán) để giám thị theo dõi.</li>
+                        @if (k.GiamSatWebcam)
+                        {
+                            <li class="fw-semibold">Kỳ thi giám sát qua webcam: ảnh được chụp khi vào thi, mỗi @k.PhutChupAnh phút và khi có vi phạm; chỉ người coi thi và người phụ trách kỳ thi xem được.</li>
+                        }
+                        <li>Câu nhiều đáp án: @(k.TinhDiemTungPhan ? "tính điểm từng phần, chọn đúng được cộng, chọn sai bị trừ." : "phải chọn đúng hết mới có điểm.")</li>
+                        <li>Điểm đạt: @k.DiemDat.ToString("0.##") trên thang 10. @(k.SoLanThiToiDa > 1 ? $"Được thi tối đa {k.SoLanThiToiDa} lượt, tính điểm cao nhất." : "Chỉ được thi 1 lượt.")</li>
                         <li>Có sự cố, báo ngay cho giảng viên @k.GiaoVien.</li>
                     </ul>
 
+                    @if (!string.IsNullOrWhiteSpace(k.NoiQuy))
+                    {
+                        <div class="fw-semibold small mb-1">Nội quy của kỳ thi</div>
+                        <div class="border rounded bg-light p-3 small mb-3" style="white-space: pre-line; max-height: 240px; overflow-y: auto">@k.NoiQuy</div>
+                    }
+                    @if (k.CoMatKhau && k.TrangThai != 1 && Model.SanSang)
+                    {
+                        <div class="mb-3" style="max-width: 320px">
+                            <label for="matKhau" class="form-label small fw-semibold">Mật khẩu vào thi</label>
+                            <input type="text" class="form-control" id="matKhau" name="matKhau" form="frmBatDau"
+                                   maxlength="50" autocomplete="off" required placeholder="Giám thị cung cấp tại phòng thi" />
+                        </div>
+                    }
+
                     <div class="form-check mb-3">
-                        <input class="form-check-input" type="checkbox" id="chkCamKet" @(Model.SanSang ? "" : "disabled") />
+                        <input class="form-check-input" type="checkbox" id="chkCamKet" name="dongY" value="true" form="frmBatDau" @(Model.SanSang ? "" : "disabled") />
                         <label class="form-check-label" for="chkCamKet">
-                            Tôi xác nhận đúng là thí sinh trên, đã đọc và đồng ý với quy định phòng thi.
+                            <strong>Tôi đã đọc và đồng ý với quy định thi.</strong> Tôi xác nhận đúng là thí sinh có thông tin ở trên.
                         </label>
                     </div>
+
+                    @if (k.GiamSatWebcam && k.TrangThai != 1)
+                    {
+                        <div class="form-check mb-3">
+                            <input class="form-check-input" type="checkbox" id="chkCamera" name="dongYCamera" value="true" form="frmBatDau" @(Model.SanSang ? "" : "disabled") />
+                            <label class="form-check-label" for="chkCamera">
+                                Tôi đồng ý cho hệ thống dùng webcam chụp ảnh tôi trong lúc làm bài.
+                            </label>
+                        </div>
+                    }
 
                     <div class="d-flex flex-wrap align-items-center gap-2">
                         @* Mở lượt làm bài bằng POST: máy chủ kiểm tra lại điều kiện trước khi tạo lần thi *@
@@ -100,7 +166,7 @@
                             @Html.AntiForgeryToken()
                             <button type="submit" id="btnBatDau" class="btn btn-success" disabled
                                     data-co-trang-lam-bai="@(Model.CoTrangLamBai ? "true" : "false")">
-                                <i class="bi bi-play-circle"></i> @(k.TrangThai == 1 ? "Tiếp tục làm bài" : "Bắt đầu làm bài")
+                                <i class="bi bi-play-circle"></i> @(k.TrangThai == 1 ? "Tiếp tục làm bài" : k.TrangThai == 2 ? "Thi lại" : "Bắt đầu làm bài")
                             </button>
                         </form>
                         <a asp-action="ChiTiet" asp-route-id="@k.LichThiId" class="btn btn-outline-secondary">Quay lại</a>
@@ -114,7 +180,7 @@
                     {
                         <div class="alert alert-info small mt-3 mb-0">
                             <i class="bi bi-arrow-clockwise"></i> Bạn đang có bài làm dở: bấm "Tiếp tục làm bài" để trở lại đúng lượt thi đó
-                            (đồng hồ tính từ lúc bạn bắt đầu, không được cộng thêm thời gian).
+                            (đồng hồ tính từ lúc bạn bắt đầu, thoát ra không được tính thêm thời gian; gặp sự cố hãy báo giám thị).
                         </div>
                     }
                 </div>
@@ -126,9 +192,10 @@
 @section Scripts {
     <script>
         // Nút bắt đầu chỉ bật khi đủ điều kiện, đã tích cam kết và đã có trang làm bài
-        $("#chkCamKet").on("change", function () {
+        $("#chkCamKet, #chkCamera").on("change", function () {
             var coTrang = $("#btnBatDau").data("co-trang-lam-bai") === true;
-            $("#btnBatDau").prop("disabled", !(this.checked && coTrang));
+            var dongYCamera = !$("#chkCamera").length || $("#chkCamera").prop("checked");
+            $("#btnBatDau").prop("disabled", !($("#chkCamKet").prop("checked") && dongYCamera && coTrang));
         });
 
         // Chặn bấm hai lần (tránh mở hai lượt thi)

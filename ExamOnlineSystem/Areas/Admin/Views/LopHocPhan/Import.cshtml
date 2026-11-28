@@ -1,0 +1,71 @@
+@{
+    ViewData["Title"] = "Nhập lớp học phần từ Excel";
+    var errors = ViewBag.Errors as List<string>;
+}
+<div class="row justify-content-center">
+    <div class="col-lg-10 col-xl-8">
+        <div class="card shadow-sm">
+            <div class="card-header bg-success text-white">
+                <h4 class="mb-0"><i class="bi bi-file-earmark-excel"></i> Nhập lớp học phần từ Excel</h4>
+            </div>
+            <div class="card-body">
+                <div class="alert alert-info small">
+                    File <strong>.xlsx</strong>, dòng 1 là tiêu đề, mỗi dòng từ dòng 2 là một lớp học phần:
+                    <table class="table table-sm table-bordered bg-white my-2">
+                        <tbody>
+                            <tr><th>A. Mã lớp học phần</th><td>Bắt buộc, tối đa 50 ký tự, không trùng trong file</td></tr>
+                            <tr><th>B. Tên lớp học phần</th><td>Bắt buộc, tối đa 200 ký tự</td></tr>
+                            <tr><th>C. Mã học phần</th><td>Phải có sẵn trong hệ thống</td></tr>
+                            <tr><th>D. Năm học</th><td>Mã năm học đã có, vd: <code>2025-2026</code></td></tr>
+                            <tr><th>E. Học kỳ</th><td><code>Học kỳ 1</code> / <code>Học kỳ 2</code> / <code>Học kỳ hè</code> (hoặc 1 / 2 / 3)</td></tr>
+                            <tr><th>F. Sĩ số tối đa</th><td>1–500. Để trống: lớp mới = 60, lớp đã có giữ nguyên</td></tr>
+                            <tr><th>G. Ghi chú</th><td>Không bắt buộc. Để trống: lớp đã có giữ ghi chú cũ</td></tr>
+                        </tbody>
+                    </table>
+                    Mã lớp học phần đã tồn tại sẽ được cập nhật, chưa có sẽ được thêm mới.
+                    Giảng viên và sinh viên được phân công sau ở trang <strong>Phân công</strong> của từng lớp.
+                    <div class="mt-2">
+                        <a asp-action="DownloadTemplate" class="btn btn-sm btn-outline-primary">
+                            <i class="bi bi-download"></i> Tải file mẫu (kèm danh sách học phần và năm học)
+                        </a>
+                    </div>
+                </div>
+
+                @if (errors != null && errors.Count > 0)
+                {
+                    <div class="alert alert-danger">
+                        <strong>File có @errors.Count lỗi, chưa nhập dữ liệu nào:</strong>
+                        <ul class="mb-0">
+                            @foreach (var e in errors.Take(100))
+                            {
+                                <li>@e</li>
+                            }
+                            @if (errors.Count > 100)
+                            {
+                                <li>… và @(errors.Count - 100) lỗi khác</li>
+                            }
+                        </ul>
+                    </div>
+                }
+
+                <form asp-action="Import" method="post" enctype="multipart/form-data">
+                    <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+
+                    <div class="mb-3">
+                        <label for="file" class="form-label">Chọn file Excel</label>
+                        <input type="file" id="file" name="file" class="form-control" accept=".xlsx" required />
+                    </div>
+
+                    <div class="d-flex justify-content-end gap-2">
+                        <button type="submit" class="btn btn-success">
+                            <i class="bi bi-upload"></i> Nhập
+                        </button>
+                        <a asp-action="Index" class="btn btn-secondary">
+                            <i class="bi bi-x-circle"></i> Hủy
+                        </a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>

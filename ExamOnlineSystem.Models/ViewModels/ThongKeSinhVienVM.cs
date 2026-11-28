@@ -141,6 +141,7 @@ public class ThongKeSinhVienChiTietVM
 
 public class KetQuaLichThiCuaSinhVienVM
 {
+    public int TinhTrang { get; set; } // TinhTrangLichThi
     public int Id { get; set; }                      // SinhVienDuThiId
     public int LichThiId { get; set; }
     public string TenLichThi { get; set; } = string.Empty;

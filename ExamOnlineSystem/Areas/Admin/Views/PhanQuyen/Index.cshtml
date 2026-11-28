@@ -1,0 +1,77 @@
+@using ExamOnlineSystem.Utility
+@model Dictionary<string, HashSet<string>>
+@{
+    ViewData["Title"] = "Phân quyền";
+    var vaiTros = VaiTroLabel.TatCa.Where(r => r != SD.Role_Admin).ToList();
+    var vaiTroDuThi = new[] { SD.Role_Student, SD.Role_Candidate };
+}
+<div class="text-center text-black-50">
+    <h3><i class="bi bi-key"></i> Phân quyền theo vai trò</h3>
+    <p class="small">
+        Tích ô để cấp quyền. Quản trị viên luôn có mọi quyền quản trị; quản lý tài khoản, phân quyền, bảo mật,
+        khoa, năm học và giảng viên chỉ dành cho quản trị viên. Một tài khoản nhiều vai trò được cộng gộp quyền.
+    </p>
+</div>
+
+<form asp-action="Index" method="post" id="frmPhanQuyen">
+    <div class="table-responsive">
+        <table class="table table-bordered table-hover align-middle bg-white">
+            <thead>
+                <tr>
+                    <th class="bg-primary text-white-50">Quyền</th>
+                    @foreach (var r in vaiTros)
+                    {
+                        <th class="bg-primary text-white-50 text-center">@VaiTroLabel.Ten(r)</th>
+                    }
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var nhom in Quyen.TatCa.GroupBy(q => q.Nhom))
+                {
+                    <tr class="table-secondary">
+                        <th colspan="@(vaiTros.Count + 1)">@nhom.Key</th>
+                    </tr>
+                    @foreach (var q in nhom)
+                    {
+                        <tr>
+                            <td>
+                                @q.Ten
+                                @if (q.KemTheo.Length > 0)
+                                {
+                                    <div class="small text-muted">
+                                        Tự cấp kèm: @string.Join("; ", q.KemTheo.Select(m => Quyen.TatCa.First(x => x.Ma == m).Ten))
+                                    </div>
+                                }
+                            </td>
+                            @foreach (var r in vaiTros)
+                            {
+                                <td class="text-center">
+                                    <input class="form-check-input o-quyen" type="checkbox" name="chon" value="@(r)|@q.Ma"
+                                           data-vai-tro="@r" data-quyen="@q.Ma" data-kem="@string.Join(",", q.KemTheo)"
+                                           data-nhay-cam="@(vaiTroDuThi.Contains(r) && q.Ma != Quyen.DuThi ? "true" : "false")"
+                                           aria-label="@VaiTroLabel.Ten(r): @q.Ten"
+                                           checked="@(Model.TryGetValue(r, out var ds) && ds.Contains(q.Ma))" />
+                                </td>
+                            }
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+
+    <div class="d-flex justify-content-between">
+        <button type="submit" class="btn btn-outline-secondary" form="frmKhoiPhuc">
+            <i class="bi bi-arrow-counterclockwise"></i> Khôi phục mặc định
+        </button>
+        <button type="submit" class="btn btn-primary">
+            <i class="bi bi-check-circle"></i> Lưu phân quyền
+        </button>
+    </div>
+</form>
+
+<form asp-action="KhoiPhuc" method="post" id="frmKhoiPhuc"></form>
+
+@section Scripts {
+    <script src="~/js/phanquyen.js" asp-append-version="true"></script>
+}

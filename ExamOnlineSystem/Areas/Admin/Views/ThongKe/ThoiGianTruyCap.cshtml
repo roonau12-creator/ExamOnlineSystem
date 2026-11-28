@@ -1,0 +1,140 @@
+@using System.Globalization
+@using ExamOnlineSystem.Models.ViewModels
+@model ThongKeThoiGianTruyCapVM
+@{
+    ViewData["Title"] = "Thời gian truy cập";
+
+    // Ô nhập ngày và URL luôn dùng yyyy-MM-dd, không theo culture của máy chủ
+    var tuNgay = Model.TuNgay.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    var denNgay = Model.DenNgay.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    var sttDau = (Model.TrangHienTai - 1) * Model.SoDongMoiTrang;
+
+    var cacNut = new[]
+    {
+        (Ten: "Đầu", Trang: 1, Tat: Model.TrangHienTai == 1),
+        (Ten: "Trước", Trang: Model.TrangHienTai - 1, Tat: Model.TrangHienTai == 1),
+        (Ten: "Sau", Trang: Model.TrangHienTai + 1, Tat: Model.TrangHienTai == Model.TongSoTrang),
+        (Ten: "Cuối", Trang: Model.TongSoTrang, Tat: Model.TrangHienTai == Model.TongSoTrang)
+    };
+}
+
+<style>
+    .tg-bang { font-variant-numeric: tabular-nums; }
+    .tg-trang { word-break: break-all; }
+</style>
+
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+    <div>
+        <h3 class="text-black-50 mb-1"><i class="bi bi-clock-history"></i> Thời gian truy cập</h3>
+        <div class="small text-muted">
+            @Model.TongLuot.ToString("N0") lượt truy cập từ @Model.TuNgay.ToString("dd/MM/yyyy")
+            đến @Model.DenNgay.ToString("dd/MM/yyyy") ·
+            cập nhật @Model.CapNhatLuc.ToLocalTime().ToString("dd/MM/yyyy HH:mm")
+        </div>
+    </div>
+    <a asp-action="ThoiGianTruyCap" asp-route-tuNgay="@tuNgay" asp-route-denNgay="@denNgay"
+       asp-route-ip="@Model.DiaChiIp" asp-route-trang="@Model.TrangHienTai" class="btn btn-outline-secondary">
+        <i class="bi bi-arrow-clockwise"></i> Làm mới
+    </a>
+</div>
+
+<div class="card shadow-sm mb-3">
+    <div class="card-body">
+        <form asp-action="ThoiGianTruyCap" method="get" class="row g-2 align-items-end">
+            <div class="col-sm-6 col-lg-3">
+                <label for="tuNgay" class="form-label small mb-1">Từ ngày</label>
+                <input type="date" id="tuNgay" name="tuNgay" value="@tuNgay" class="form-control"/>
+            </div>
+            <div class="col-sm-6 col-lg-3">
+                <label for="denNgay" class="form-label small mb-1">Đến ngày</label>
+                <input type="date" id="denNgay" name="denNgay" value="@denNgay" class="form-control"/>
+            </div>
+            <div class="col-sm-6 col-lg-3">
+                <label for="ip" class="form-label small mb-1">Địa chỉ IP</label>
+                <input type="text" id="ip" name="ip" value="@Model.DiaChiIp" class="form-control"
+                       placeholder="Tất cả"/>
+            </div>
+            <div class="col-sm-6 col-lg-3 d-flex gap-2">
+                <button type="submit" class="btn btn-primary"><i class="bi bi-funnel"></i> Lọc</button>
+                <a asp-action="ThoiGianTruyCap" class="btn btn-outline-secondary">Bỏ lọc</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card shadow-sm">
+    <div class="card-body">
+        @if (Model.Luots.Count == 0)
+        {
+            <p class="text-muted small mb-0">
+                <i class="bi bi-info-circle"></i> Không có lượt truy cập nào khớp bộ lọc.
+            </p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0 tg-bang">
+                    <thead class="table-light">
+                    <tr>
+                        <th class="text-center">#</th>
+                        <th>Thời gian</th>
+                        <th>Địa chỉ IP</th>
+                        <th>Trang</th>
+                        <th>Thiết bị / trình duyệt</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    @for (var i = 0; i < Model.Luots.Count; i++)
+                    {
+                        var l = Model.Luots[i];
+                        <tr>
+                            <td class="text-center text-muted">@(sttDau + i + 1)</td>
+                            <td class="text-nowrap">@l.ThoiDiem.ToLocalTime().ToString("dd/MM/yyyy HH:mm:ss")</td>
+                            <td>
+                                @if (l.DiaChiIp.Length > 0)
+                                {
+                                    <a asp-action="ThoiGianTruyCap" asp-route-tuNgay="@tuNgay"
+                                       asp-route-denNgay="@denNgay" asp-route-ip="@l.DiaChiIp"
+                                       title="Chỉ xem IP này"><code>@l.DiaChiIp</code></a>
+                                }
+                                else
+                                {
+                                    <span class="text-muted">Không xác định</span>
+                                }
+                            </td>
+                            <td class="tg-trang">@l.DuongDan</td>
+                            <td>
+                                <div>@l.ThietBi</div>
+                                <div class="small text-muted">@l.TrinhDuyet · @l.HeDieuHanh</div>
+                            </td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3">
+                <span class="small text-muted">
+                    Hiển thị @((sttDau + 1).ToString("N0")) - @((sttDau + Model.Luots.Count).ToString("N0"))
+                    trong tổng số @Model.TongLuot.ToString("N0") lượt ·
+                    trang @Model.TrangHienTai/@Model.TongSoTrang
+                </span>
+                @if (Model.TongSoTrang > 1)
+                {
+                    <nav aria-label="Chuyển trang kết quả">
+                        <ul class="pagination pagination-sm mb-0">
+                            @foreach (var n in cacNut)
+                            {
+                                <li class="page-item @(n.Tat ? "disabled" : "")">
+                                    <a class="page-link" asp-action="ThoiGianTruyCap" asp-route-tuNgay="@tuNgay"
+                                       asp-route-denNgay="@denNgay" asp-route-ip="@Model.DiaChiIp"
+                                       asp-route-trang="@n.Trang">@n.Ten</a>
+                                </li>
+                            }
+                        </ul>
+                    </nav>
+                }
+            </div>
+        }
+    </div>
+</div>

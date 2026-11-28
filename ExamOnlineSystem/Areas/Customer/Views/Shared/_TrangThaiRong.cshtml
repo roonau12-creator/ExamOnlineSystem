@@ -1,0 +1,9 @@
+@model TrangThaiRongVM
+<div class="sp-empty">
+    <div class="sp-empty-icon" aria-hidden="true"><i class="bi @Model.Icon"></i></div>
+    <h6>@Model.TieuDe</h6>
+    @if (!string.IsNullOrEmpty(Model.MoTa))
+    {
+        <p class="small mb-0">@Model.MoTa</p>
+    }
+</div>

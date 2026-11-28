@@ -21,7 +21,6 @@ $(function () {
         return type === "display" ? escapeHtml(d) : d;
     }
 
-    var mauMucDo = { 1: "success", 2: "info", 3: "warning", 4: "danger" };
 
     // Lọc đúng nguyên giá trị của cột (không lọc theo chuỗi con)
     function locCot(cot, giaTri) {
@@ -64,12 +63,12 @@ $(function () {
                 render: function (d, type, row) {
                     // Chỉ dùng số cho sắp xếp (đệm 0 để sắp đúng); không trả số cho "type" vì DataTables sẽ coi cột là số và lọc chữ không khớp
                     if (type === "sort") {
-                        return String(row.mucDo).padStart(2, "0");
+                        return String(row.bacMucDo).padStart(4, "0");
                     }
                     if (type !== "display") {
                         return d;
                     }
-                    return '<span class="badge text-bg-' + (mauMucDo[row.mucDo] || "secondary") + '">' + escapeHtml(d) + '</span>';
+                    return '<span class="badge text-bg-' + (row.mauMucDo || "secondary") + '">' + escapeHtml(d) + '</span>';
                 }
             },
             { data: "diem", className: "text-center" },
@@ -80,7 +79,7 @@ $(function () {
                     if (type !== "display") {
                         return d;
                     }
-                    if (row.loaiCauHoi !== 1) {
+                    if (row.loaiCauHoi === 2) {
                         return '<span class="text-muted">' + escapeHtml(d) + '</span>';
                     }
                     return '<span class="fw-bold text-success">' + escapeHtml(d) + '</span>' +

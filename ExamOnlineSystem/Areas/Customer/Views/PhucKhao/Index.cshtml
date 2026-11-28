@@ -1,0 +1,112 @@
+@model PhucKhaoCuaToiTrangVM
+@{
+    ViewData["Title"] = "Phúc khảo";
+    ViewData["Nav"] = "phuckhao";
+    ViewData["Breadcrumb"] = new[] { new MucDuongDan("Phúc khảo") };
+    int Dem(Func<PhucKhaoSinhVienVM, bool> f) => Model.Dons.Count(f);
+}
+
+<div class="row g-3 mb-3">
+    <div class="col-6 col-xl-3"><partial name="_TheChiSo" model='new TheChiSoVM("Đã gửi", Model.Dons.Count.ToString(), "bi-send", "navy")' /></div>
+    <div class="col-6 col-xl-3"><partial name="_TheChiSo" model='new TheChiSoVM("Đang xử lý", Dem(d => PhucKhao.DangMo(d.TrangThai)).ToString(), "bi-hourglass-split", "orange")' /></div>
+    <div class="col-6 col-xl-3"><partial name="_TheChiSo" model='new TheChiSoVM("Đã điều chỉnh điểm", Dem(d => d.TrangThai == PhucKhao.ChapNhan).ToString(), "bi-check2-circle", "green")' /></div>
+    <div class="col-6 col-xl-3"><partial name="_TheChiSo" model='new TheChiSoVM("Giữ nguyên điểm", Dem(d => d.TrangThai == PhucKhao.TuChoi).ToString(), "bi-dash-circle", "gray")' /></div>
+</div>
+
+@if (Model.ConGuiDuoc.Count > 0)
+{
+    <section class="sp-card mb-3" aria-labelledby="ttConGui">
+        <div class="sp-card-header">
+            <h2 class="sp-card-title" id="ttConGui"><i class="bi bi-arrow-repeat"></i> Bài thi còn gửi phúc khảo được</h2>
+            <a asp-action="Create" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>Gửi yêu cầu</a>
+        </div>
+        <div class="table-responsive">
+            <table class="table sp-table sp-table-stack align-middle">
+                <thead>
+                    <tr><th>Kỳ thi</th><th class="text-center">Lần</th><th class="text-center">Điểm hiện tại</th><th>Hạn gửi</th><th class="text-end">Thao tác</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var l in Model.ConGuiDuoc)
+                    {
+                        <tr>
+                            <td class="sp-td-main fw-semibold">@l.TenLichThi</td>
+                            <td data-label="Lần" class="text-center">@l.LanThu</td>
+                            <td data-label="Điểm hiện tại" class="text-center tabular">@(l.Diem?.ToString("0.##") ?? "—")</td>
+                            <td data-label="Hạn gửi" class="text-nowrap">@l.HanGui.ToLocalTime().ToString("HH:mm dd/MM/yyyy") <span class="small text-muted">(@HienThiCong.ConLai(l.HanGui))</span></td>
+                            <td class="text-end sp-td-actions">
+                                <div class="d-flex gap-2 justify-content-end">
+                                    <a asp-controller="KetQuaThi" asp-action="Bai" asp-route-id="@l.LanThiId" class="btn btn-light btn-sm text-nowrap"><i class="bi bi-eye me-1"></i>Xem bài</a>
+                                    <a asp-action="Create" asp-route-lanThiId="@l.LanThiId" class="btn btn-outline-primary btn-sm text-nowrap"><i class="bi bi-send me-1"></i>Gửi phúc khảo</a>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+}
+
+<section class="sp-card" data-sp-table data-page-size="10" aria-labelledby="ttLichSu">
+    <div class="sp-card-header">
+        <h2 class="sp-card-title" id="ttLichSu"><i class="bi bi-clock-history"></i> Lịch sử yêu cầu phúc khảo</h2>
+        <div class="sp-toolbar">
+            <select class="form-select form-select-sm" data-sp-filter="status" aria-label="Lọc theo trạng thái">
+                <option value="">Tất cả trạng thái</option>
+                <option value="@PhucKhao.ChoXuLy">@PhucKhao.TenTrangThai(PhucKhao.ChoXuLy)</option>
+                <option value="@PhucKhao.DaTiepNhan">@PhucKhao.TenTrangThai(PhucKhao.DaTiepNhan)</option>
+                <option value="@PhucKhao.ChoPheDuyet">@PhucKhao.TenTrangThai(PhucKhao.ChoPheDuyet)</option>
+                <option value="@PhucKhao.ChapNhan">@PhucKhao.TenTrangThai(PhucKhao.ChapNhan)</option>
+                <option value="@PhucKhao.TuChoi">@PhucKhao.TenTrangThai(PhucKhao.TuChoi)</option>
+            </select>
+        </div>
+    </div>
+    <div data-sp-table-wrap class="table-responsive">
+        <table class="table sp-table sp-table-stack align-middle">
+            <thead>
+                <tr>
+                    <th data-sort="ten" scope="col">Kỳ thi</th>
+                    <th data-sort="ngay" scope="col">Ngày gửi</th>
+                    <th scope="col">Lý do</th>
+                    <th scope="col">Trạng thái</th>
+                    <th scope="col">Người xử lý</th>
+                    <th scope="col">Phản hồi</th>
+                    <th scope="col" class="text-end">Thao tác</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var d in Model.Dons)
+                {
+                    <tr data-row data-status="@d.TrangThai" data-s-ten="@d.TenLichThi" data-s-ngay="@d.NgayGui.ToString("yyyyMMddHHmm")">
+                        <td class="sp-td-main">
+                            <div class="fw-semibold">@d.TenLichThi</div>
+                            <div class="small text-muted">@d.TenMonHoc · lần @d.LanThu</div>
+                        </td>
+                        <td data-label="Ngày gửi" class="text-nowrap">@d.NgayGui.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td>
+                        <td data-label="Lý do" style="max-width:260px"><span class="d-inline-block text-truncate" style="max-width:240px" title="@d.LyDo">@d.LyDo</span></td>
+                        <td data-label="Trạng thái"><span class="@HienThiCong.LopPhucKhao(d.TrangThai)">@PhucKhao.TenTrangThai(d.TrangThai)</span></td>
+                        @* Tên người chấm lại không công khai cho sinh viên *@
+                        <td data-label="Người xử lý" class="text-nowrap">@(d.NgayTiepNhan != null ? "Hội đồng chấm thi" : "—")</td>
+                        <td data-label="Phản hồi" style="max-width:240px">
+                            @if (d.PhanHoi != null)
+                            {
+                                <span class="d-inline-block text-truncate" style="max-width:220px" title="@d.PhanHoi">@d.PhanHoi</span>
+                            }
+                            else
+                            {
+                                <span class="text-muted">—</span>
+                            }
+                        </td>
+                        <td class="text-end sp-td-actions">
+                            <a asp-action="Details" asp-route-id="@d.LanThiId" class="btn btn-light btn-sm text-nowrap"><i class="bi bi-eye me-1"></i>Chi tiết</a>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <div data-sp-empty class="d-none">
+        <partial name="_TrangThaiRong" model='new TrangThaiRongVM("bi-chat-square-text", Model.Dons.Count == 0 ? "Bạn chưa gửi yêu cầu phúc khảo nào" : "Không có yêu cầu phù hợp", Model.Dons.Count == 0 ? "Sau khi kết quả được công bố, bạn có " + PhucKhao.SoNgayNhan + " ngày để gửi phúc khảo." : null)' />
+    </div>
+    <div class="sp-card-footer sp-pagination d-none" data-sp-pager></div>
+</section>

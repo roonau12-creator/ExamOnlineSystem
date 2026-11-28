@@ -1,0 +1,72 @@
+@{
+    ViewData["Title"] = "Cài đặt";
+    ViewData["Nav"] = "caidat";
+    ViewData["Breadcrumb"] = new[] { new MucDuongDan("Cài đặt") };
+}
+
+<div class="row g-3">
+    <div class="col-xl-8">
+        <section class="sp-card mb-3" aria-labelledby="ttGiaoDien">
+            <div class="sp-card-header">
+                <h2 class="sp-card-title" id="ttGiaoDien"><i class="bi bi-palette"></i> Giao diện</h2>
+                <span class="small text-muted">Lưu trên trình duyệt này</span>
+            </div>
+            <div class="sp-card-body">
+                <div class="form-check form-switch mb-3">
+                    <input class="form-check-input" type="checkbox" role="switch" id="cdThuGon" data-luu="sp-mini" />
+                    <label class="form-check-label" for="cdThuGon">
+                        Thu gọn thanh menu bên trái
+                        <span class="d-block small text-muted">Chỉ hiện biểu tượng để có thêm chỗ cho nội dung (màn hình máy tính).</span>
+                    </label>
+                </div>
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" role="switch" id="cdLichThang" data-luu="sp-lich-kieu" data-bat="calendar" data-tat="table" />
+                    <label class="form-check-label" for="cdLichThang">
+                        Mở trang Lịch thi ở dạng lịch tháng
+                        <span class="d-block small text-muted">Mặc định là dạng bảng.</span>
+                    </label>
+                </div>
+            </div>
+        </section>
+
+        <section class="sp-card mb-3" aria-labelledby="ttLamBai">
+            <div class="sp-card-header"><h2 class="sp-card-title" id="ttLamBai"><i class="bi bi-pencil-square"></i> Khi làm bài</h2></div>
+            <div class="sp-card-body">
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" role="switch" id="cdTatCaCau" data-luu="lb-che-do" data-bat="tat-ca" data-tat="tung-cau" />
+                    <label class="form-check-label" for="cdTatCaCau">
+                        Hiện tất cả câu hỏi trên một trang
+                        <span class="d-block small text-muted">Mặc định hiện từng câu với nút Câu trước / Câu sau. Bạn vẫn đổi được ngay trong lúc làm bài.</span>
+                    </label>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <div class="col-xl-4">
+        <section class="sp-card" aria-labelledby="ttTaiKhoan">
+            <div class="sp-card-header"><h2 class="sp-card-title" id="ttTaiKhoan"><i class="bi bi-person-gear"></i> Tài khoản</h2></div>
+            <div class="sp-card-body d-grid gap-2">
+                <a asp-controller="HoSo" asp-action="Edit" class="btn btn-light text-start"><i class="bi bi-pencil-square me-2"></i>Chỉnh sửa hồ sơ</a>
+                <a asp-controller="HoSo" asp-action="ChangePassword" class="btn btn-light text-start"><i class="bi bi-shield-lock me-2"></i>Đổi mật khẩu</a>
+                <a asp-controller="ThongBao" asp-action="Index" class="btn btn-light text-start"><i class="bi bi-bell me-2"></i>Thông báo</a>
+            </div>
+        </section>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        $("[data-luu]").each(function () {
+            var $o = $(this), khoa = $o.data("luu"), bat = String($o.data("bat") || "1"), tat = String($o.data("tat") || "0");
+            try { $o.prop("checked", localStorage.getItem(khoa) === bat); } catch (e) { }
+            $o.on("change", function () {
+                try { localStorage.setItem(khoa, this.checked ? bat : tat); } catch (e) { }
+                if (khoa === "sp-mini") {
+                    document.documentElement.classList.toggle("sp-mini", this.checked);
+                }
+                toastr.success("Đã lưu cài đặt");
+            });
+        });
+    </script>
+}

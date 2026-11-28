@@ -1,0 +1,117 @@
+@using ExamOnlineSystem.Models.ViewModels
+@model ThongKeTrangDaTruyCapVM
+@{
+    // Dùng chung cho action TrangDaTruyCap (mọi khách) và TrangCuaIp (một IP)
+    var theoIp = Model.DiaChiIp != null;
+    var tenAction = theoIp ? "TrangCuaIp" : "TrangDaTruyCap";
+    var tenIp = string.IsNullOrEmpty(Model.DiaChiIp) ? "không xác định" : Model.DiaChiIp;
+    var tieuDe = theoIp ? $"Trang đã truy cập của IP {tenIp}" : "Trang đã truy cập";
+    ViewData["Title"] = tieuDe;
+    // Ngày trên URL luôn dùng yyyy-MM-dd; chỉ trang của một IP mới xem riêng được một ngày
+    var ngay = Model.Ngay?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+    var tuNgay = Model.TuNgay.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+
+    var cacKieu = new[]
+    {
+        (Kieu: KieuThongKeTruyCap.Ngay, Ten: "30 ngày"),
+        (Kieu: KieuThongKeTruyCap.Tuan, Ten: "12 tuần"),
+        (Kieu: KieuThongKeTruyCap.Thang, Ten: "12 tháng"),
+        (Kieu: KieuThongKeTruyCap.Nam, Ten: "5 năm")
+    };
+}
+
+<style>
+    .trang-bang { font-variant-numeric: tabular-nums; }
+    .trang-duong-dan { word-break: break-all; }
+</style>
+
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+    <div>
+        <h3 class="text-black-50 mb-1"><i class="bi bi-window-stack"></i> @tieuDe</h3>
+        <div class="small text-muted">
+            @Model.Trangs.Count.ToString("N0") trang · @Model.TongLuot.ToString("N0") lượt truy cập ·
+            @(Model.Ngay.HasValue ? "ngày" : "từ") @Model.TuNgay.ToString("dd/MM/yyyy") ·
+            cập nhật @Model.CapNhatLuc.ToLocalTime().ToString("dd/MM/yyyy HH:mm")
+        </div>
+    </div>
+    <div class="d-flex gap-2">
+        @if (theoIp)
+        {
+            <a asp-action="DiaChiIp" asp-route-kieu="@Model.Kieu" asp-route-ngay="@ngay"
+               class="btn btn-outline-secondary">
+                <i class="bi bi-arrow-left"></i> Danh sách IP
+            </a>
+        }
+        @* Bộ lọc trống IP nghĩa là mọi IP, nên không dẫn được tới nhóm "không xác định" *@
+        @if (!string.IsNullOrEmpty(Model.DiaChiIp))
+        {
+            <a asp-action="ThoiGianTruyCap" asp-route-ip="@Model.DiaChiIp"
+               asp-route-tuNgay="@tuNgay" asp-route-denNgay="@ngay" class="btn btn-outline-primary">
+                <i class="bi bi-clock-history"></i> Thời gian từng lượt
+            </a>
+        }
+        <a asp-action="@tenAction" asp-route-ip="@Model.DiaChiIp" asp-route-kieu="@Model.Kieu"
+           asp-route-ngay="@ngay" class="btn btn-outline-secondary">
+            <i class="bi bi-arrow-clockwise"></i> Làm mới
+        </a>
+    </div>
+</div>
+
+<ul class="nav nav-pills mb-3">
+    @foreach (var k in cacKieu)
+    {
+        <li class="nav-item">
+            <a class="nav-link @(Model.Ngay == null && Model.Kieu == k.Kieu ? "active" : "")"
+               aria-current="@(Model.Ngay == null && Model.Kieu == k.Kieu ? "page" : null)"
+               asp-action="@tenAction" asp-route-ip="@Model.DiaChiIp" asp-route-kieu="@k.Kieu">@k.Ten</a>
+        </li>
+    }
+</ul>
+
+<div class="card shadow-sm">
+    <div class="card-body">
+        <p class="small text-muted">
+            Số liệu tính trong khoảng đang xem.
+            @if (!theoIp)
+            {
+                <span>"Khách" là số địa chỉ IP khác nhau đã mở trang.</span>
+            }
+        </p>
+        <div class="table-responsive">
+            <table id="tblTrangDaTruyCap" class="table table-sm table-hover align-middle trang-bang" style="width:100%">
+                <thead class="table-light">
+                <tr>
+                    <th>Trang</th>
+                    <th class="text-end">Lượt truy cập</th>
+                    @if (!theoIp)
+                    {
+                        <th class="text-end">Khách</th>
+                    }
+                    <th>Truy cập đầu</th>
+                    <th>Truy cập cuối</th>
+                </tr>
+                </thead>
+                <tbody>
+                @foreach (var t in Model.Trangs)
+                {
+                    <tr>
+                        <td class="trang-duong-dan">@t.DuongDan</td>
+                        <td class="text-end">@t.SoLuot</td>
+                        @if (!theoIp)
+                        {
+                            <td class="text-end">@t.SoKhach</td>
+                        }
+                        @* data-order để sắp xếp theo thời gian, không theo chuỗi dd/MM/yyyy *@
+                        <td data-order="@t.LanDau.Ticks">@t.LanDau.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td>
+                        <td data-order="@t.LanCuoi.Ticks">@t.LanCuoi.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/thongke-trangdatruycap.js" asp-append-version="true"></script>
+}

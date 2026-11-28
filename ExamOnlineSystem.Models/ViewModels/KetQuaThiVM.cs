@@ -7,6 +7,7 @@ namespace ExamOnlineSystem.Models.ViewModels;
 // Một dòng trong bảng Theo dõi kết quả thi: tổng hợp kết quả của một lịch thi
 public class KetQuaThiListItemVM
 {
+    public int TinhTrang { get; set; } // TinhTrangLichThi
     public int Id { get; set; }                      // LichThiId
     public string TenLichThi { get; set; } = string.Empty;
     public int DeThiId { get; set; }
@@ -27,7 +28,8 @@ public class KetQuaThiListItemVM
     public int SoDaNop { get; set; }
     public int SoCoDiem { get; set; }                // số bài đã có điểm
     public int SoChuaCham { get; set; }              // số bài đã nộp nhưng chưa có điểm
-    public int SoDat { get; set; }                   // số bài đạt (>= 5 điểm thang 10)
+    public double DiemDat { get; set; }              // điểm đạt của kỳ thi (thang 10)
+    public int SoDat { get; set; }                   // số bài đạt (>= DiemDat)
 
     public double? DiemTrungBinh { get; set; }       // thang điểm của đề
     public double? DiemCaoNhat { get; set; }
@@ -79,7 +81,8 @@ public class KetQuaSinhVienVM
 
     public double? DiemHe10 => QuyDoiDiem.He10(Diem, TongDiem);
     public string XepLoai => KetQuaLabel.XepLoai(DiemHe10);
-    public bool Dat => DiemHe10 >= 5;
+    public double DiemDat { get; set; }
+    public bool Dat => DiemHe10 >= DiemDat;
 
     // Số phút làm bài thực tế (nộp - bắt đầu)
     public int? SoPhutLamBai => ThoiGianBatDau.HasValue && ThoiGianNopBai.HasValue
@@ -106,6 +109,8 @@ public class BaiThiChiTietVM
     public DateTime ThoiGianBatDau { get; set; }      // UTC
     public DateTime? ThoiGianNopBai { get; set; }     // UTC
     public double? Diem { get; set; }
+    public int SoLanRoiTab { get; set; }
+    public List<LuotThiKhacVM> CacLuot { get; set; } = new(); // mọi lượt của sinh viên trong kỳ thi này
 
     public int SinhVienDuThiId { get; set; }
     public string MaSinhVien { get; set; } = string.Empty;
@@ -134,6 +139,7 @@ public class BaiThiChiTietVM
     public int SoCauSai => CauHois.Count(c => c.KetQua == KetQuaCau.Sai);
     public int SoCauChuaCham => CauHois.Count(c => c.KetQua == KetQuaCau.ChuaCham);
     public int SoCauDaCham => CauHois.Count(c => c.KetQua == KetQuaCau.DaCham);
+    public int SoCauMotPhan => CauHois.Count(c => c.KetQua == KetQuaCau.MotPhan);
 
     // Điểm phần trắc nghiệm (chấm tự động) và tổng điểm đã chấm được của cả bài
     public decimal DiemTracNghiem => CauHois.Where(c => c.LoaiCauHoi != 2).Sum(c => c.DiemDatDuoc);
@@ -158,6 +164,8 @@ public class CauHoiBaiLamVM
     public string? NoiDungTraLoi { get; set; }        // bài tự luận
     public decimal? DiemCham { get; set; }
     public string? NhanXet { get; set; }
+    public bool CoHinhAnh { get; set; }
+    public string? GiaiThich { get; set; }           // lời giải của câu hỏi, gợi ý cho người chấm
 
     public List<DapAnBaiLamVM> DapAns { get; set; } = new();
 
@@ -179,6 +187,11 @@ public class CauHoiBaiLamVM
             {
                 return DiemCham.HasValue ? KetQuaCau.DaCham : KetQuaCau.ChuaCham;
             }
+            // Điểm đã ghi (chấm tự động, từng phần hoặc giám khảo sửa) quyết định kết quả
+            if (DiemCham is { } diem)
+            {
+                return diem >= DiemToiDa ? KetQuaCau.Dung : diem > 0 ? KetQuaCau.MotPhan : KetQuaCau.Sai;
+            }
             return DapAns.All(d => d.DaChon == d.LaDapAnDung) ? KetQuaCau.Dung : KetQuaCau.Sai;
         }
     }
@@ -195,6 +208,7 @@ public static class KetQuaCau
     public const string Sai = "sai";
     public const string ChuaCham = "chuacham";
     public const string DaCham = "dacham";
+    public const string MotPhan = "motphan";
 
     public static string Ten(string ketQua) => ketQua switch
     {
@@ -202,6 +216,7 @@ public static class KetQuaCau
         Sai => "Sai",
         ChuaCham => "Chưa chấm",
         DaCham => "Đã chấm",
+        MotPhan => "Đúng một phần",
         _ => "Bỏ trống"
     };
 
@@ -211,6 +226,7 @@ public static class KetQuaCau
         Sai => "danger",
         ChuaCham => "warning",
         DaCham => "info",
+        MotPhan => "primary",
         _ => "secondary"
     };
 }
@@ -225,8 +241,19 @@ public class DapAnBaiLamVM
 }
 
 // Quy đổi điểm theo thang điểm của đề về thang 10
+// Một lượt thi để chuyển qua lại trên trang bài làm
+public class LuotThiKhacVM
+{
+    public int LanThiId { get; set; }
+    public int LanThu { get; set; }
+    public double? Diem { get; set; }
+}
+
 public static class QuyDoiDiem
 {
+    // Đạt khi điểm quy về thang 10 không thấp hơn điểm đạt của kỳ thi; chưa có điểm = chưa đạt
+    public static bool Dat(double? diem, double tongDiem, double diemDat) => He10(diem, tongDiem) >= diemDat;
+
     public static double? He10(double? diem, double tongDiem)
     {
         if (diem == null)
@@ -244,6 +271,17 @@ public static class QuyDoiDiem
 // Tên hiển thị cho kết quả thi
 public static class KetQuaLabel
 {
+    // Đạt / không đạt theo điểm đạt (thang 10) của lịch thi; chưa có điểm thì chưa kết luận
+    public static string TenDat(double? diemHe10, double diemDat) =>
+        diemHe10 == null ? "—" : diemHe10 >= diemDat ? "Đạt" : "Không đạt";
+
+    public static string MauDat(string ketQua) => ketQua switch
+    {
+        "Đạt" => "success",
+        "Không đạt" => "danger",
+        _ => "secondary"
+    };
+
     // TrangThai của SinhVienDuThi: 0 = Chưa thi, 1 = Đang làm bài, 2 = Đã nộp bài
     public const string ChuaThi = "Chưa thi";
     public const string DangLamBai = "Đang làm bài";

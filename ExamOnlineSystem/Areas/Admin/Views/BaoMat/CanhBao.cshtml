@@ -1,0 +1,124 @@
+@using ExamOnlineSystem.Models.ViewModels
+@model CanhBaoTrangVM
+@{
+    ViewData["Title"] = "Cảnh báo truy cập bất thường";
+
+    var dangDienRa = Model.CanhBaos.Where(c => c.DangDienRa && !c.DaChan).ToList();
+}
+
+<style>
+    .bm-bang { font-variant-numeric: tabular-nums; }
+</style>
+
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+    <div>
+        <h3 class="text-black-50 mb-1"><i class="bi bi-exclamation-triangle"></i> Cảnh báo truy cập bất thường</h3>
+        <div class="small text-muted">
+            @Model.CanhBaos.Count.ToString("N0") cảnh báo trong @KhoangBaoMat.Ten(Model.SoGio) qua ·
+            cập nhật @Model.CapNhatLuc.ToLocalTime().ToString("dd/MM/yyyy HH:mm:ss")
+        </div>
+    </div>
+    <a asp-action="CanhBao" asp-route-soGio="@Model.SoGio" class="btn btn-outline-secondary">
+        <i class="bi bi-arrow-clockwise"></i> Làm mới
+    </a>
+</div>
+
+<ul class="nav nav-pills mb-3">
+    @foreach (var k in KhoangBaoMat.TatCa)
+    {
+        var dangChon = Model.SoGio == k.SoGio;
+        <li class="nav-item">
+            <a class="nav-link @(dangChon ? "active" : "")" aria-current="@(dangChon ? "page" : null)"
+               asp-action="CanhBao" asp-route-soGio="@k.SoGio">@k.Ten</a>
+        </li>
+    }
+</ul>
+
+@if (dangDienRa.Count > 0)
+{
+    <div class="alert alert-danger d-flex align-items-start gap-2" role="alert">
+        <i class="bi bi-exclamation-octagon-fill"></i>
+        <div>
+            <strong>Đang có truy cập bất thường</strong> từ
+            @string.Join(", ", dangDienRa.Select(c => c.DiaChi.Length > 0 ? c.DiaChi : "IP không xác định").Distinct()).
+        </div>
+    </div>
+}
+
+<div class="row g-3 mb-3">
+    @foreach (var n in Model.Nguongs)
+    {
+        <div class="col-12 col-lg-4">
+            <div class="card h-100 shadow-sm">
+                <div class="card-body">
+                    <div class="small text-muted">@LoaiCanhBaoLabel.Ten(n.Loai)</div>
+                    <div class="fs-3 fw-semibold">@n.SoIp.ToString("N0") IP</div>
+                    <div class="small text-muted">
+                        Ngưỡng: @n.SoLuong.ToString("N0") @LoaiCanhBaoLabel.DonVi(n.Loai) trong
+                        @LoaiCanhBaoLabel.KhoangDem(n.SoGiay)
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+<div class="card shadow-sm">
+    <div class="card-body">
+        <p class="small text-muted">
+            Mỗi dòng là một đợt vượt ngưỡng. Request tính cả mở trang, AJAX, gửi form và request lỗi, không tính
+            file tĩnh tải thành công. Nhiều người dùng chung một mạng (phòng máy, ký túc xá) có thể hiện cùng một IP,
+            nên hãy kiểm tra trước khi chặn.
+        </p>
+        <div class="table-responsive">
+            <table class="table table-sm table-hover align-middle bm-bang" data-ten="cảnh báo" style="width:100%">
+                <thead class="table-light">
+                <tr>
+                    <th>Địa chỉ IP</th>
+                    <th>Loại cảnh báo</th>
+                    <th>Cao nhất</th>
+                    <th>Bắt đầu</th>
+                    <th>Gần nhất</th>
+                    <th>Thao tác</th>
+                </tr>
+                </thead>
+                <tbody>
+                @foreach (var c in Model.CanhBaos)
+                {
+                    <tr>
+                        <td>
+                            @if (c.DiaChi.Length > 0)
+                            {
+                                <a asp-controller="ThongKe" asp-action="ThoiGianTruyCap" asp-route-ip="@c.DiaChi"
+                                   title="Xem lịch sử truy cập"><code>@c.DiaChi</code></a>
+                            }
+                            else
+                            {
+                                <span class="text-muted">Không xác định</span>
+                            }
+                        </td>
+                        <td>
+                            @LoaiCanhBaoLabel.Ten(c.Loai)
+                            @if (c.DangDienRa)
+                            {
+                                <span class="badge text-bg-warning ms-1">Đang diễn ra</span>
+                            }
+                        </td>
+                        <td data-order="@c.CaoNhat">
+                            @c.CaoNhat.ToString("N0") @LoaiCanhBaoLabel.DonVi(c.Loai) /
+                            @LoaiCanhBaoLabel.KhoangDem(c.SoGiay)
+                        </td>
+                        <td data-order="@c.BatDau.Ticks">@c.BatDau.ToLocalTime().ToString("dd/MM/yyyy HH:mm:ss")</td>
+                        <td data-order="@c.LanCuoi.Ticks">@c.LanCuoi.ToLocalTime().ToString("dd/MM/yyyy HH:mm:ss")</td>
+                        <td><partial name="_NutChanIp" model="(c.DiaChi, c.DaChan)"/></td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/baomat.js" asp-append-version="true"></script>
+}

@@ -7,14 +7,32 @@
     var cacLop = ViewData["LopList"] as List<LopChonVM> ?? new();
     var loiLop = ViewData.ModelState[nameof(LichThiFormVM.LopIds)]?.Errors;
     var khoa = (ViewData["TrangThai"] as string) == TrangThaiLichThi.DangDienRa;
+    var cacCa = ViewData["CaThiList"] as List<CaThi> ?? new();
+    // Phòng đã ngừng dùng chỉ hiện khi lịch đang chọn nó
+    var cacPhong = (ViewData["PhongList"] as List<PhongChonVM> ?? new())
+        .Where(p => p.DangSuDung || Model.PhongIds.Contains(p.Id)).ToList();
+    var loiPhong = ViewData.ModelState[nameof(LichThiFormVM.PhongIds)]?.Errors;
 }
 <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+
+@{
+    var kyThi = ViewData["KyThi"] as KyThi;
+}
+@if (kyThi != null)
+{
+    <input type="hidden" asp-for="KyThiId" />
+    <div class="alert alert-primary">
+        <i class="bi bi-calendar2-range"></i> Ca thi của kỳ thi
+        <a asp-controller="KyThi" asp-action="Details" asp-route-id="@kyThi.Id" class="alert-link">@kyThi.TenKyThi</a>.
+        Chỉ chọn được đề đúng môn của kỳ thi.
+    </div>
+}
 
 @if (cacDe.Count == 0 && Model.Id == 0)
 {
     <div class="alert alert-warning">
         <i class="bi bi-exclamation-triangle"></i>
-        Chưa có đề thi <strong>đã phát hành</strong> nào @(User.IsInRole(ExamOnlineSystem.Utility.SD.Role_Admin) ? "" : "của bạn") để tạo lịch thi.
+        Chưa có đề thi <strong>đã phát hành</strong> nào @(ExamOnlineSystem.Utility.PhanQuyen.QuanLyMoiDeThi(User) ? "" : "của bạn") để tạo lịch thi.
         Hãy <a asp-controller="DeThi" asp-action="Index" class="alert-link">phát hành đề thi</a> trước.
     </div>
 }
@@ -24,6 +42,19 @@
         <div class="card shadow-sm h-100">
             <div class="card-header bg-primary text-white"><h5 class="mb-0">Thông tin lịch thi</h5></div>
             <div class="card-body">
+                @if (!khoa)
+                {
+                    <div class="mb-3">
+                        <label for="locMonThi" class="form-label">Môn thi</label>
+                        <select id="locMonThi" class="form-select">
+                            <option value="">-- Tất cả môn --</option>
+                            @foreach (var mon in cacDe.Select(d => d.TenMonHoc).Distinct())
+                            {
+                                <option value="@mon">@mon</option>
+                            }
+                        </select>
+                    </div>
+                }
                 <div class="mb-3">
                     <label asp-for="DeThiId" class="form-label"></label>
                     <select asp-for="DeThiId" class="form-select" disabled="@khoa">
@@ -33,7 +64,8 @@
                             <optgroup label="@g.Key">
                                 @foreach (var d in g)
                                 {
-                                    <option value="@d.Id" data-thoi-luong="@d.ThoiLuong" data-ten="@d.TenDeThi">
+                                    <option value="@d.Id" data-thoi-luong="@d.ThoiLuong" data-ten="@d.TenDeThi" data-mon="@d.TenMonHoc"
+                                            data-so-cau="@d.SoCauHoi" data-tong-diem="@d.TongDiem.ToString("0.##")">
                                         @d.MaDeThi – @d.TenDeThi (@d.ThoiLuong phút, @d.SoCauHoi câu)
                                     </option>
                                 }
@@ -41,6 +73,16 @@
                         }
                     </select>
                     <span asp-validation-for="DeThiId" class="text-danger"></span>
+                    @* Thông số lấy theo đề (lichthi-form.js điền) *@
+                    <div id="thongSoDe" class="alert alert-light border small mt-2 mb-0 d-none">
+                        <div class="row g-1">
+                            <div class="col-6">Môn thi: <strong data-ts="mon"></strong></div>
+                            <div class="col-6">Thời gian làm bài: <strong data-ts="thoi-luong"></strong> phút</div>
+                            <div class="col-6">Số câu hỏi: <strong data-ts="so-cau"></strong></div>
+                            <div class="col-6">Tổng điểm: <strong data-ts="tong-diem"></strong></div>
+                        </div>
+                        <div class="text-muted mt-1">Đây là thông số của đề. Thời gian, số câu, tổng điểm có thể đặt khác ở phần bên dưới.</div>
+                    </div>
                 </div>
 
                 <div class="mb-3">
@@ -49,6 +91,25 @@
                     <span asp-validation-for="TenLichThi" class="text-danger"></span>
                 </div>
 
+                <div class="row g-3 mb-3">
+                    <div class="col-sm-6">
+                        <label for="ngayThi" class="form-label">Ngày thi</label>
+                        <input id="ngayThi" type="date" class="form-control" disabled="@khoa"
+                               value="@(Model.ThoiGianBatDau?.ToString("yyyy-MM-dd"))" />
+                    </div>
+                    <div class="col-sm-6">
+                        <label asp-for="CaThiId" class="form-label"></label>
+                        <select asp-for="CaThiId" class="form-select" disabled="@khoa">
+                            <option value="">-- Giờ tự nhập --</option>
+                            @foreach (var c in cacCa)
+                            {
+                                <option value="@c.Id" data-bat-dau="@c.GioBatDau.ToString("HH:mm")" data-ket-thuc="@c.GioKetThuc.ToString("HH:mm")">
+                                    @c.TenCa (@c.GioBatDau.ToString("HH:mm") – @c.GioKetThuc.ToString("HH:mm"))
+                                </option>
+                            }
+                        </select>
+                    </div>
+                </div>
                 <div class="row g-3 mb-2">
                     <div class="col-sm-6">
                         <label asp-for="ThoiGianBatDau" class="form-label"></label>
@@ -119,3 +180,71 @@
         </div>
     </div>
 </div>
+
+<div class="card shadow-sm mt-4">
+    <div class="card-header bg-white d-flex flex-wrap align-items-center gap-2">
+        <h5 class="mb-0 me-auto"><i class="bi bi-door-open"></i> Phòng thi</h5>
+        <span class="small" id="tongPhong"></span>
+    </div>
+    <div class="card-body">
+        @if (loiPhong != null && loiPhong.Count > 0)
+        {
+            <div class="alert alert-danger py-2 small">
+                <ul class="mb-0 ps-3">
+                    @foreach (var e in loiPhong)
+                    {
+                        <li>@e.ErrorMessage</li>
+                    }
+                </ul>
+            </div>
+        }
+        @if (cacPhong.Count == 0)
+        {
+            <p class="text-muted mb-0">
+                <i class="bi bi-info-circle"></i> Chưa có phòng thi nào trong danh mục.
+                Lịch thi vẫn tạo được mà không cần phòng.
+            </p>
+        }
+        else
+        {
+            <p class="small text-muted">Không bắt buộc. Chọn phòng thì thí sinh được đánh số báo danh và xếp lần lượt vào các phòng.</p>
+            <div class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-2">
+                @foreach (var p in cacPhong)
+                {
+                    <div class="col">
+                        <div class="form-check">
+                            <input class="form-check-input o-phong" type="checkbox" name="PhongIds" value="@p.Id" id="phong@(p.Id)"
+                                   data-suc-chua="@p.SucChua" checked="@Model.PhongIds.Contains(p.Id)" disabled="@khoa" />
+                            <label class="form-check-label" for="phong@(p.Id)">
+                                <strong>@p.MaPhong</strong> – @p.TenPhong
+                                <span class="text-muted small">(@p.SucChua chỗ@(p.DiaDiem == null ? "" : " · " + p.DiaDiem))</span>
+                                @if (!p.DangSuDung)
+                                {
+                                    <span class="badge text-bg-secondary">Ngừng dùng</span>
+                                }
+                            </label>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+</div>
+
+<div class="card shadow-sm mt-4">
+    <div class="card-body">
+        <div style="max-width: 420px">
+            <label asp-for="MatKhauThi" class="form-label"></label>
+            <input asp-for="MatKhauThi" class="form-control" maxlength="50" autocomplete="off" placeholder="Để trống = không cần mật khẩu" />
+            <span asp-validation-for="MatKhauThi" class="text-danger"></span>
+        </div>
+    </div>
+</div>
+
+@{
+    ViewData["Khoa"] = khoa || kyThi != null;
+    ViewData["GhiChuCauHinh"] = kyThi != null
+        ? "Các thông số này lấy từ kỳ thi; muốn đổi thì sửa ở trang Kỳ thi."
+        : khoa ? "Lịch đang diễn ra: chỉ đổi được mật khẩu vào thi." : "Để trống ba ô đầu để dùng theo đề thi.";
+}
+<partial name="_CauHinhThi" model="Model" view-data="ViewData" />

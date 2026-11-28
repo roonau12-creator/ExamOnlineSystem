@@ -37,6 +37,47 @@ body {
   text-align: start;
 }
 
+/* ===== Trang quản trị: ẩn thanh cuộn của trang (vẫn cuộn được bằng chuột, bàn phím, cảm ứng) ===== */
+html.trang-quan-tri {
+  scrollbar-width: none;
+}
+
+html.trang-quan-tri::-webkit-scrollbar {
+  display: none;
+}
+
+/* Bỏ khoảng trống dưới chân trang (khiến trang ngắn vẫn bị cuộn) */
+html.trang-quan-tri body {
+  margin-bottom: 0;
+}
+
+/* ===== Nội dung câu hỏi (Quill) ===== */
+/* Khi chỉ hiển thị: bỏ khung cuộn và lề của trình soạn thảo, chữ theo cỡ của phần bao ngoài */
+.noi-dung-cau-hoi .ql-editor {
+  height: auto;
+  overflow: visible;
+  padding: 0;
+  line-height: inherit;
+}
+
+.noi-dung-cau-hoi .ql-code-block-container,
+#editorNoiDung .ql-code-block-container {
+  background-color: #23241f;
+  color: #f8f8f2;
+  border-radius: 4px;
+  padding: 8px 12px;
+  margin: 6px 0;
+  font-family: var(--bs-font-monospace);
+}
+
+#editorNoiDung {
+  font-size: 1rem;
+}
+
+#editorNoiDung .ql-editor {
+  min-height: 120px;
+}
+
 /* ===== Trang đăng nhập ===== */
 .login-wrapper {
   min-height: calc(100vh - 160px);

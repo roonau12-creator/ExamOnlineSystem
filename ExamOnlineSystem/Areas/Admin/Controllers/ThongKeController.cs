@@ -9,13 +9,16 @@ namespace ExamOnlineSystem.Areas.Admin.Controllers;
 
 // Thống kê, báo cáo cho khu vực quản trị
 [Area("Admin")]
-[Authorize(Roles = SD.Role_Admin + "," + SD.Role_Teacher)]
-public class ThongKeController : Controller
+[Authorize(Policy = Quyen.ThongKeXem)]
+public partial class ThongKeController : Controller
 {
     private readonly IThongKeService _thongKeService;
 
-    public ThongKeController(IThongKeService thongKeService)
+    private readonly IMucDoKhoService _mucDoService;
+
+    public ThongKeController(IThongKeService thongKeService, IMucDoKhoService mucDoService)
     {
+        _mucDoService = mucDoService;
         _thongKeService = thongKeService;
     }
 
@@ -23,6 +26,100 @@ public class ThongKeController : Controller
     public async Task<IActionResult> Index()
     {
         return View(await _thongKeService.GetDashboardAsync());
+    }
+
+    // GET: /Admin/ThongKe/TruyCap?kieu=ngay|tuan|thang|nam - lượt truy cập website
+    public async Task<IActionResult> TruyCap(KieuThongKeTruyCap kieu = KieuThongKeTruyCap.Ngay)
+    {
+        if (!Enum.IsDefined(kieu))
+        {
+            kieu = KieuThongKeTruyCap.Ngay;
+        }
+        return View(await _thongKeService.GetThongKeTruyCapAsync(kieu));
+    }
+
+    // GET: /Admin/ThongKe/TrangDaTruyCap?kieu=ngay|tuan|thang|nam - mọi trang đã được truy cập
+    public async Task<IActionResult> TrangDaTruyCap(KieuThongKeTruyCap kieu = KieuThongKeTruyCap.Ngay)
+    {
+        if (!Enum.IsDefined(kieu))
+        {
+            kieu = KieuThongKeTruyCap.Ngay;
+        }
+        return View(await _thongKeService.GetThongKeTrangDaTruyCapAsync(kieu));
+    }
+
+    // GET: /Admin/ThongKe/DiaChiIp?kieu=ngay|tuan|thang|nam&ngay=yyyy-MM-dd&nguongPhut=30&nguongGio=300
+    // danh sách IP truy cập (chỉ quản trị viên được xem)
+    [Authorize(Roles = SD.Role_Admin)]
+    public async Task<IActionResult> DiaChiIp(KieuThongKeTruyCap kieu = KieuThongKeTruyCap.Ngay,
+        DateTime? ngay = null,
+        int nguongPhut = ThongKeDiaChiIpVM.NguongPhutMacDinh,
+        int nguongGio = ThongKeDiaChiIpVM.NguongGioMacDinh)
+    {
+        if (!Enum.IsDefined(kieu))
+        {
+            kieu = KieuThongKeTruyCap.Ngay;
+        }
+        return View(await _thongKeService.GetThongKeDiaChiIpAsync(kieu, ngay, nguongPhut, nguongGio));
+    }
+
+    // GET: /Admin/ThongKe/TrangCuaIp?ip=...&kieu=ngay|tuan|thang|nam&ngay=yyyy-MM-dd - các trang một IP đã mở
+    // (chỉ quản trị viên được xem)
+    [Authorize(Roles = SD.Role_Admin)]
+    public async Task<IActionResult> TrangCuaIp(string? ip, KieuThongKeTruyCap kieu = KieuThongKeTruyCap.Ngay,
+        DateTime? ngay = null)
+    {
+        if (!Enum.IsDefined(kieu))
+        {
+            kieu = KieuThongKeTruyCap.Ngay;
+        }
+        // ip trống là nhóm "Không xác định", không phải mọi khách
+        var vm = await _thongKeService.GetThongKeTrangDaTruyCapAsync(kieu, ip ?? "", ngay);
+        return View(nameof(TrangDaTruyCap), vm);
+    }
+
+    // GET: /Admin/ThongKe/ThoiGianTruyCap?tuNgay=yyyy-MM-dd&denNgay=yyyy-MM-dd&ip=...&trang=1
+    // thời gian từng lượt truy cập (có IP nên chỉ quản trị viên được xem)
+    [Authorize(Roles = SD.Role_Admin)]
+    public async Task<IActionResult> ThoiGianTruyCap(DateTime? tuNgay, DateTime? denNgay, string? ip,
+        int trang = 1)
+    {
+        return View(await _thongKeService.GetThongKeThoiGianTruyCapAsync(tuNgay, denNgay, ip, trang));
+    }
+
+    // GET: /Admin/ThongKe/DangNhap?kieu=ngay|tuan|thang|nam - sinh viên đăng nhập
+    public async Task<IActionResult> DangNhap(KieuThongKeTruyCap kieu = KieuThongKeTruyCap.Ngay)
+    {
+        if (!Enum.IsDefined(kieu))
+        {
+            kieu = KieuThongKeTruyCap.Ngay;
+        }
+        return View(await _thongKeService.GetThongKeDangNhapAsync(kieu));
+    }
+
+    // GET: /Admin/ThongKe/LuotThi?kieu=ngay|tuan|thang|nam - số lượt thi
+    public async Task<IActionResult> LuotThi(KieuThongKeTruyCap kieu = KieuThongKeTruyCap.Ngay)
+    {
+        if (!Enum.IsDefined(kieu))
+        {
+            kieu = KieuThongKeTruyCap.Ngay;
+        }
+        return View(await _thongKeService.GetThongKeLuotThiAsync(kieu));
+    }
+
+    // GET: /Admin/ThongKe/Online -người đang online (có tên, IP nên chỉ quản trị viên được xem)
+    [Authorize(Roles = SD.Role_Admin)]
+    public async Task<IActionResult> Online()
+    {
+        return View(await _thongKeService.GetThongKeOnlineAsync());
+    }
+
+    // GET: /Admin/ThongKe/OnlineNoiDung - phần số liệu để trang Online tự cập nhật
+    [Authorize(Roles = SD.Role_Admin)]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> OnlineNoiDung()
+    {
+        return PartialView("_OnlineNoiDung", await _thongKeService.GetThongKeOnlineAsync());
     }
 
     // GET: /Admin/ThongKe/GiaoVien
@@ -435,14 +532,19 @@ public class ThongKeController : Controller
         using var workbook = new XLWorkbook();
         var sheet = workbook.Worksheets.Add("ThongKeBoMon");
 
-        string[] tieuDe =
+        var mucDos = (await _mucDoService.LayDanhSachAsync()).TatCa;
+        var n = mucDos.Count; // các cột sau "Tự luận": mỗi mức độ một cột, từ cột 13
+        var sauMucDo = 13 + n; // cột "Đề thi"
+        string[] tieuDe = new[]
         {
             "STT", "Mã bộ môn", "Tên bộ môn", "Khoa",
             "Giảng viên", "Môn học", "Học phần", "Lớp học phần", "Danh mục CH",
-            "Câu hỏi", "Trắc nghiệm", "Tự luận", "Dễ", "Trung bình", "Khó", "Rất khó",
+            "Câu hỏi", "Trắc nghiệm", "Tự luận"
+        }.Concat(mucDos.Select(m => m.TenMucDo)).Concat(new[]
+        {
             "Đề thi", "Đã phát hành", "Lịch thi",
             "Lượt dự thi", "Đã nộp", "Đã chấm", "Đạt", "Tỉ lệ đạt (%)", "Điểm TB (hệ 10)"
-        };
+        }).ToArray();
 
         sheet.Cell(1, 1).Value = "THỐNG KÊ BỘ MÔN";
         sheet.Range(1, 1, 1, tieuDe.Length).Merge().Style.Font.SetBold().Font.SetFontSize(14);
@@ -479,21 +581,21 @@ public class ThongKeController : Controller
             sheet.Cell(dong, 10).Value = b.SoCauHoi;
             sheet.Cell(dong, 11).Value = b.SoCauHoiTracNghiem;
             sheet.Cell(dong, 12).Value = b.SoCauHoiTuLuan;
-            sheet.Cell(dong, 13).Value = b.SoCauHoiDe;
-            sheet.Cell(dong, 14).Value = b.SoCauHoiTrungBinh;
-            sheet.Cell(dong, 15).Value = b.SoCauHoiKho;
-            sheet.Cell(dong, 16).Value = b.SoCauHoiRatKho;
-            sheet.Cell(dong, 17).Value = b.SoDeThi;
-            sheet.Cell(dong, 18).Value = b.SoDeThiDaPhatHanh;
-            sheet.Cell(dong, 19).Value = b.SoLichThi;
-            sheet.Cell(dong, 20).Value = b.SoLuotDuThi;
-            sheet.Cell(dong, 21).Value = b.SoBaiDaNop;
-            sheet.Cell(dong, 22).Value = b.SoBaiCoDiem;
-            sheet.Cell(dong, 23).Value = b.SoBaiDat;
-            sheet.Cell(dong, 24).Value = b.TiLeDat;
+            for (var m = 0; m < n; m++)
+            {
+                sheet.Cell(dong, 13 + m).Value = b.SoCauHoiTheoMucDo.GetValueOrDefault(mucDos[m].Id);
+            }
+            sheet.Cell(dong, sauMucDo + 0).Value = b.SoDeThi;
+            sheet.Cell(dong, sauMucDo + 1).Value = b.SoDeThiDaPhatHanh;
+            sheet.Cell(dong, sauMucDo + 2).Value = b.SoLichThi;
+            sheet.Cell(dong, sauMucDo + 3).Value = b.SoLuotDuThi;
+            sheet.Cell(dong, sauMucDo + 4).Value = b.SoBaiDaNop;
+            sheet.Cell(dong, sauMucDo + 5).Value = b.SoBaiCoDiem;
+            sheet.Cell(dong, sauMucDo + 6).Value = b.SoBaiDat;
+            sheet.Cell(dong, sauMucDo + 7).Value = b.TiLeDat;
             if (b.DiemTrungBinhHe10.HasValue)
             {
-                sheet.Cell(dong, 25).Value = b.DiemTrungBinhHe10.Value;
+                sheet.Cell(dong, sauMucDo + 8).Value = b.DiemTrungBinhHe10.Value;
             }
         }
 
@@ -503,17 +605,17 @@ public class ThongKeController : Controller
         sheet.Cell(dongTong, 6).Value = vm.TongMonHoc;
         sheet.Cell(dongTong, 7).Value = vm.TongHocPhan;
         sheet.Cell(dongTong, 10).Value = vm.TongCauHoi;
-        sheet.Cell(dongTong, 17).Value = vm.TongDeThi;
-        sheet.Cell(dongTong, 18).Value = vm.TongDeThiDaPhatHanh;
-        sheet.Cell(dongTong, 19).Value = vm.TongLichThi;
-        sheet.Cell(dongTong, 20).Value = vm.TongLuotDuThi;
-        sheet.Cell(dongTong, 21).Value = vm.TongBaiDaNop;
-        sheet.Cell(dongTong, 22).Value = vm.TongBaiCoDiem;
-        sheet.Cell(dongTong, 23).Value = vm.TongBaiDat;
-        sheet.Cell(dongTong, 24).Value = vm.TiLeDat;
+        sheet.Cell(dongTong, sauMucDo + 0).Value = vm.TongDeThi;
+        sheet.Cell(dongTong, sauMucDo + 1).Value = vm.TongDeThiDaPhatHanh;
+        sheet.Cell(dongTong, sauMucDo + 2).Value = vm.TongLichThi;
+        sheet.Cell(dongTong, sauMucDo + 3).Value = vm.TongLuotDuThi;
+        sheet.Cell(dongTong, sauMucDo + 4).Value = vm.TongBaiDaNop;
+        sheet.Cell(dongTong, sauMucDo + 5).Value = vm.TongBaiCoDiem;
+        sheet.Cell(dongTong, sauMucDo + 6).Value = vm.TongBaiDat;
+        sheet.Cell(dongTong, sauMucDo + 7).Value = vm.TiLeDat;
         if (vm.DiemTrungBinhHe10.HasValue)
         {
-            sheet.Cell(dongTong, 25).Value = vm.DiemTrungBinhHe10.Value;
+            sheet.Cell(dongTong, sauMucDo + 8).Value = vm.DiemTrungBinhHe10.Value;
         }
         sheet.Range(dongTong, 1, dongTong, tieuDe.Length).Style.Font.Bold = true;
 

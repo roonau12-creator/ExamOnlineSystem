@@ -11,7 +11,7 @@ namespace ExamOnlineSystem.Areas.Admin.Controllers;
 // Câu hỏi đề thi: danh sách (xem) + thêm 1 câu vào đề nháp.
 // Sắp xếp lại/bỏ nhiều câu cùng lúc vẫn dùng form Sửa đề thi.
 [Area("Admin")]
-[Authorize(Roles = SD.Role_Admin + "," + SD.Role_Teacher)]
+[Authorize(Policy = Quyen.DeThiQuanLy)]
 public class CauHoiDeThiController : Controller
 {
     private readonly IDeThiService _deThiService;
@@ -19,9 +19,13 @@ public class CauHoiDeThiController : Controller
     private readonly IDanhMucCauHoiService _danhMucCauHoiService;
     private readonly UserManager<ApplicationUser> _userManager;
 
+    private readonly IMucDoKhoService _mucDoService;
+
     public CauHoiDeThiController(IDeThiService deThiService, ICauHoiService cauHoiService,
-        IDanhMucCauHoiService danhMucCauHoiService, UserManager<ApplicationUser> userManager)
+        IDanhMucCauHoiService danhMucCauHoiService, UserManager<ApplicationUser> userManager,
+        IMucDoKhoService mucDoService)
     {
+        _mucDoService = mucDoService;
         _deThiService = deThiService;
         _cauHoiService = cauHoiService;
         _danhMucCauHoiService = danhMucCauHoiService;
@@ -372,7 +376,7 @@ public class CauHoiDeThiController : Controller
     private async Task<List<DeThiListItemVM>> DeDuocSuaAsync()
     {
         var tatCa = (await _deThiService.GetAllDeThiAsync()).Where(d => !d.DaPhatHanh);
-        if (!User.IsInRole(SD.Role_Admin))
+        if (!User.QuanLyMoiDeThi())
         {
             var gv = await GiaoVienHienTaiAsync();
             tatCa = tatCa.Where(d => gv != null && d.GiaoVienId == gv.Id);
@@ -387,9 +391,9 @@ public class CauHoiDeThiController : Controller
         return (await _deThiService.GetCauHoiTheoMonHocAsync(de.MonHocId)).Select(c =>
         {
             string? lyDo = daCo.Contains(c.Id) ? "đã có trong đề"
-                : de.LoaiDeThi != 3 && de.LoaiDeThi != c.LoaiCauHoi
+                : !LoaiCauHoiMa.PhuHopDeThi(de.LoaiDeThi, c.LoaiCauHoi)
                     ? $"câu {CauHoiLabel.TenLoaiCauHoi(c.LoaiCauHoi).ToLower()} không phù hợp đề {DeThiLabel.TenLoaiDeThi(de.LoaiDeThi).ToLower()}"
-                : c.LoaiCauHoi == 1 && c.SoDapAn < 2 ? "câu trắc nghiệm chưa đủ 2 đáp án"
+                : c.LoaiCauHoi != 2 && c.SoDapAn < 2 ? "câu trắc nghiệm chưa đủ 2 đáp án"
                 : null;
             return (c.Id, c, lyDo);
         }).ToList();
@@ -397,7 +401,7 @@ public class CauHoiDeThiController : Controller
 
     private async Task<bool> CoQuyenSuaAsync(DeThi deThi)
     {
-        if (User.IsInRole(SD.Role_Admin))
+        if (User.QuanLyMoiDeThi())
         {
             return true;
         }
@@ -420,11 +424,12 @@ public class CauHoiDeThiController : Controller
         // Đáp án đúng theo thứ tự đáp án của từng đề (đã áp dụng trộn đáp án)
         var dapAnTheoCau = await _cauHoiService.GetDapAnsTheoCauHoiAsync(ds.Select(c => c.CauHoiId));
 
+        var mucDos = await _mucDoService.LayDanhSachAsync();
         var data = ds.Select(c =>
         {
             var goc = dapAnTheoCau.GetValueOrDefault(c.CauHoiId) ?? new List<DapAn>();
             var theoDe = ThuTuDapAnHelper.SapXep(goc, c.ThuTuDapAn);
-            var dapAnDung = c.LoaiCauHoi != 1
+            var dapAnDung = c.LoaiCauHoi == 2
                 ? "Tự luận"
                 : string.Join(", ", theoDe.Select((d, i) => (d, i)).Where(x => x.d.DapAnDung).Select(x => ThuTuDapAnHelper.Nhan(x.i)));
             return new
@@ -442,7 +447,9 @@ public class CauHoiDeThiController : Controller
                 c.LoaiCauHoi,
                 TenLoaiCauHoi = CauHoiLabel.TenLoaiCauHoi(c.LoaiCauHoi),
                 c.MucDo,
-                TenMucDo = CauHoiLabel.TenMucDo(c.MucDo),
+                TenMucDo = mucDos.Ten(c.MucDo),
+                MauMucDo = mucDos.Mau(c.MucDo),
+                BacMucDo = mucDos.Bac(c.MucDo),
                 c.Diem,
                 DapAnDung = dapAnDung == "" ? "—" : dapAnDung,
                 DaTronDapAn = c.LoaiCauHoi == 1 && !theoDe.Select(d => d.Id).SequenceEqual(goc.Select(d => d.Id))
@@ -501,6 +508,7 @@ public class CauHoiDeThiController : Controller
         var thongTin = (await _deThiService.GetCauHoiTheoIdsAsync(cauTrongDe.Select(c => c.CauHoiId))).ToDictionary(c => c.Id);
         var nodes = await _danhMucCauHoiService.GetDanhMucTreeAsync();
         var cay = nodes.ToDictionary(n => n.DanhMuc.Id);
+        var mucDos = await _mucDoService.LayDanhSachAsync();
 
         return Json(new
         {
@@ -526,7 +534,8 @@ public class CauHoiDeThiController : Controller
                 DanhMucLoc = cay.TryGetValue(x.Cau.DanhMucCauHoiId, out var n2) ? n2.KhoaLoc : "",
                 TenLoaiCauHoi = CauHoiLabel.TenLoaiCauHoi(x.Cau.LoaiCauHoi),
                 x.Cau.MucDo,
-                TenMucDo = CauHoiLabel.TenMucDo(x.Cau.MucDo),
+                TenMucDo = mucDos.Ten(x.Cau.MucDo),
+                MauMucDo = mucDos.Mau(x.Cau.MucDo),
                 x.Cau.DiemMacDinh,
                 x.LyDo
             })

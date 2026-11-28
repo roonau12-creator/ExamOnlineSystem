@@ -2,6 +2,7 @@ using ExamOnlineSystem.Business.Service.IService;
 using ExamOnlineSystem.Data;
 using ExamOnlineSystem.Models;
 using ExamOnlineSystem.Models.ViewModels;
+using ExamOnlineSystem.Utility;
 using Microsoft.EntityFrameworkCore;
 
 namespace ExamOnlineSystem.Business.Service;
@@ -58,7 +59,7 @@ public class DeThiService : IDeThiService
 
     private async Task<List<CauHoiChonVaoDeVM>> ChieuCauHoi(IQueryable<CauHoi> query)
     {
-        return await query
+        var ds = await query
             .OrderBy(c => c.Id)
             .Select(c => new CauHoiChonVaoDeVM
             {
@@ -74,6 +75,12 @@ public class DeThiService : IDeThiService
                 SoDapAn = _context.DapAns.Count(d => d.CauHoiId == c.Id)
             })
             .ToListAsync();
+        foreach (var c in ds)
+        {
+            c.NoiDungGoc = c.NoiDung;
+            c.NoiDung = NoiDungCauHoi.ThanhChu(c.NoiDung);
+        }
+        return ds;
     }
 
     public async Task<DeThi> CreateDeThiAsync(DeThi deThi, List<CauHoiDeThi> cauHois)
@@ -170,7 +177,7 @@ public class DeThiService : IDeThiService
 
     public async Task<List<CauHoiDeThiListItemVM>> GetAllCauHoiDeThiAsync()
     {
-        return await _context.CauHoiDeThis
+        var ds = await _context.CauHoiDeThis
             .OrderBy(c => c.DeThi.MaDeThi)
             .ThenBy(c => c.ThuTu)
             .Select(c => new CauHoiDeThiListItemVM
@@ -190,6 +197,8 @@ public class DeThiService : IDeThiService
                 ThuTuDapAn = c.ThuTuDapAn
             })
             .ToListAsync();
+        ds.ForEach(c => c.NoiDung = NoiDungCauHoi.ThanhChu(c.NoiDung));
+        return ds;
     }
 
     public async Task<int> AddCauHoiVaoDeAsync(int deThiId, int cauHoiId, double diem, int? viTri)
@@ -397,11 +406,11 @@ public class DeThiService : IDeThiService
                 loi.Add($"{ten}: điểm phải lớn hơn 0");
             if (c.MonHocId != de.MonHocId)
                 loi.Add($"{ten}: không thuộc môn học của đề");
-            if (de.LoaiDeThi != 3 && de.LoaiDeThi != c.LoaiCauHoi)
+            if (!LoaiCauHoiMa.PhuHopDeThi(de.LoaiDeThi, c.LoaiCauHoi))
                 loi.Add($"{ten}: loại câu không phù hợp loại đề");
-            if (c.LoaiCauHoi == 1 && c.SoDapAn < 2)
+            if (c.LoaiCauHoi != 2 && c.SoDapAn < 2)
                 loi.Add($"{ten}: câu trắc nghiệm chưa đủ 2 đáp án");
-            else if (c.LoaiCauHoi == 1 && c.SoDung == 0)
+            else if (c.LoaiCauHoi != 2 && c.SoDung == 0)
                 loi.Add($"{ten}: câu trắc nghiệm chưa có đáp án đúng");
         }
         return loi;

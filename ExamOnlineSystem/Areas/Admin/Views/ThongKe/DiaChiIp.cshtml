@@ -1,0 +1,320 @@
+@using System.Globalization
+@using ExamOnlineSystem.Models.ViewModels
+@model ThongKeDiaChiIpVM
+@{
+    ViewData["Title"] = "Danh sách IP truy cập";
+
+    var cacKieu = new[]
+    {
+        (Kieu: KieuThongKeTruyCap.Ngay, Ten: "30 ngày"),
+        (Kieu: KieuThongKeTruyCap.Tuan, Ten: "12 tuần"),
+        (Kieu: KieuThongKeTruyCap.Thang, Ten: "12 tháng"),
+        (Kieu: KieuThongKeTruyCap.Nam, Ten: "5 năm")
+    };
+
+    // Ô nhập ngày và URL luôn dùng yyyy-MM-dd, không theo culture của máy chủ
+    string NgayUrl(DateTime d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    var ngay = Model.Ngay.HasValue ? NgayUrl(Model.Ngay.Value) : null;
+    var tuNgay = NgayUrl(Model.TuNgay);
+    var denNgay = NgayUrl(Model.DenNgay);
+    var tenKhoang = Model.Ngay.HasValue
+        ? $"ngày {Model.Ngay.Value:dd/MM/yyyy}"
+        : $"từ {Model.TuNgay:dd/MM/yyyy}";
+
+    var ipBatThuong = Model.BatThuongs.Select(b => b.DiaChi).ToHashSet();
+
+    var cacTop = new[]
+    {
+        (Ten: "IP truy cập nhiều nhất", Icon: "trophy", Ds: Model.NhieuNhat),
+        (Ten: "IP truy cập gần nhất", Icon: "clock-history", Ds: Model.GanNhat)
+    };
+}
+
+<style>
+    .ip-bang { font-variant-numeric: tabular-nums; }
+    .ip-trang { word-break: break-all; }
+</style>
+
+@* IP bấm vào để xem lịch sử từng lượt trong đúng khoảng đang xem; IP trống thì bộ lọc không chọn riêng được *@
+@functions {
+    private Microsoft.AspNetCore.Html.IHtmlContent LienKetIp(string diaChi, string tu, string den)
+    {
+        if (diaChi.Length == 0)
+        {
+            var chu = new Microsoft.AspNetCore.Mvc.Rendering.TagBuilder("span");
+            chu.AddCssClass("text-muted");
+            chu.InnerHtml.Append("Không xác định");
+            return chu;
+        }
+        var a = new Microsoft.AspNetCore.Mvc.Rendering.TagBuilder("a");
+        a.Attributes["href"] = Url.Action("ThoiGianTruyCap", new { ip = diaChi, tuNgay = tu, denNgay = den });
+        a.Attributes["title"] = "Xem lịch sử truy cập";
+        var code = new Microsoft.AspNetCore.Mvc.Rendering.TagBuilder("code");
+        code.InnerHtml.Append(diaChi);
+        a.InnerHtml.AppendHtml(code);
+        return a;
+    }
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+    <div>
+        <h3 class="text-black-50 mb-1"><i class="bi bi-hdd-network"></i> Danh sách IP truy cập</h3>
+        <div class="small text-muted">
+            @Model.DiaChis.Count.ToString("N0") địa chỉ IP · @Model.TongLuot.ToString("N0") lượt truy cập ·
+            @tenKhoang ·
+            cập nhật @Model.CapNhatLuc.ToLocalTime().ToString("dd/MM/yyyy HH:mm")
+        </div>
+    </div>
+    <a asp-action="DiaChiIp" asp-route-kieu="@Model.Kieu" asp-route-ngay="@ngay"
+       asp-route-nguongPhut="@Model.NguongPhut" asp-route-nguongGio="@Model.NguongGio"
+       class="btn btn-outline-secondary">
+        <i class="bi bi-arrow-clockwise"></i> Làm mới
+    </a>
+</div>
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <ul class="nav nav-pills">
+        @foreach (var k in cacKieu)
+        {
+            var dangChon = Model.Ngay == null && Model.Kieu == k.Kieu;
+            <li class="nav-item">
+                <a class="nav-link @(dangChon ? "active" : "")"
+                   aria-current="@(dangChon ? "page" : null)"
+                   asp-action="DiaChiIp" asp-route-kieu="@k.Kieu"
+                   asp-route-nguongPhut="@Model.NguongPhut" asp-route-nguongGio="@Model.NguongGio">@k.Ten</a>
+            </li>
+        }
+    </ul>
+    <form asp-action="DiaChiIp" method="get" class="d-flex align-items-center gap-2">
+        <input type="hidden" name="kieu" value="@Model.Kieu"/>
+        <input type="hidden" name="nguongPhut" value="@Model.NguongPhut"/>
+        <input type="hidden" name="nguongGio" value="@Model.NguongGio"/>
+        <label for="ngay" class="small text-nowrap">Xem theo ngày</label>
+        <input type="date" id="ngay" name="ngay" value="@ngay" required
+               class="form-control form-control-sm @(Model.Ngay.HasValue ? "border-primary" : "")"/>
+        <button type="submit" class="btn btn-sm btn-primary">Xem</button>
+    </form>
+</div>
+
+<div class="row g-3 mb-3">
+    @foreach (var top in cacTop)
+    {
+        <div class="col-12 col-xl-6">
+            <div class="card h-100 shadow-sm">
+                <div class="card-body">
+                    <h5 class="card-title"><i class="bi bi-@top.Icon"></i> @top.Ten</h5>
+                    @if (Model.DiaChis.Count == 0)
+                    {
+                        <p class="text-muted small mb-0">
+                            <i class="bi bi-info-circle"></i> Chưa có lượt truy cập nào trong khoảng thời gian này.
+                        </p>
+                    }
+                    else
+                    {
+                        <table class="table table-sm align-middle mb-0 ip-bang">
+                            <thead class="table-light">
+                            <tr>
+                                <th>Địa chỉ IP</th>
+                                <th class="text-end">Lượt</th>
+                                <th>Truy cập cuối</th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            @foreach (var d in top.Ds)
+                            {
+                                <tr>
+                                    <td>@LienKetIp(d.DiaChi, tuNgay, denNgay)</td>
+                                    <td class="text-end">@d.SoLuot.ToString("N0")</td>
+                                    <td>@d.LanCuoi.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td>
+                                </tr>
+                            }
+                            </tbody>
+                        </table>
+                    }
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+<div class="card shadow-sm mb-3 @(Model.BatThuongs.Count > 0 ? "border-warning" : "")">
+    <div class="card-body">
+        <h5 class="card-title mb-1">
+            <i class="bi bi-exclamation-triangle"></i> IP có số lượt truy cập bất thường
+            @if (Model.BatThuongs.Count > 0)
+            {
+                <span class="badge text-bg-warning ms-1">@Model.BatThuongs.Count</span>
+            }
+        </h5>
+        <p class="small text-muted">
+            IP bị đánh dấu khi mở từ @Model.NguongPhut.ToString("N0") trang trong cùng một phút, hoặc từ
+            @Model.NguongGio.ToString("N0") trang trong cùng một giờ. Chỉ tính lượt mở trang, không tính gửi form,
+            AJAX và trang lỗi. Đây là dấu hiệu để kiểm tra thêm: nhiều người dùng chung một mạng cũng có thể
+            chạm ngưỡng.
+        </p>
+
+        <form asp-action="DiaChiIp" method="get" class="d-flex flex-wrap align-items-center gap-2 mb-3">
+            <input type="hidden" name="kieu" value="@Model.Kieu"/>
+            <input type="hidden" name="ngay" value="@ngay"/>
+            <label for="nguongPhut" class="small">Ngưỡng mỗi phút</label>
+            <input type="number" id="nguongPhut" name="nguongPhut" value="@Model.NguongPhut" min="1" required
+                   class="form-control form-control-sm" style="width:100px"/>
+            <label for="nguongGio" class="small">Ngưỡng mỗi giờ</label>
+            <input type="number" id="nguongGio" name="nguongGio" value="@Model.NguongGio" min="1" required
+                   class="form-control form-control-sm" style="width:100px"/>
+            <button type="submit" class="btn btn-sm btn-outline-primary">Áp dụng</button>
+        </form>
+
+        @if (Model.BatThuongs.Count == 0)
+        {
+            <p class="text-success small mb-0">
+                <i class="bi bi-check-circle"></i> Không có IP nào chạm ngưỡng trong khoảng thời gian này.
+            </p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0 ip-bang">
+                    <thead class="table-light">
+                    <tr>
+                        <th>Địa chỉ IP</th>
+                        <th class="text-end">Tổng lượt</th>
+                        <th>Phút cao nhất</th>
+                        <th>Giờ cao nhất</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    @foreach (var b in Model.BatThuongs)
+                    {
+                        <tr>
+                            <td>@LienKetIp(b.DiaChi, tuNgay, denNgay)</td>
+                            <td class="text-end">@b.SoLuot.ToString("N0")</td>
+                            <td>
+                                @if (b.PhutCaoNhat.HasValue)
+                                {
+                                    <div class="fw-semibold">@b.CaoNhatPhut.ToString("N0") lượt</div>
+                                    <div class="small text-muted">
+                                        lúc @b.PhutCaoNhat.Value.ToLocalTime().ToString("dd/MM/yyyy HH:mm") ·
+                                        @b.SoPhutVuot.ToString("N0") phút chạm ngưỡng
+                                    </div>
+                                }
+                                else
+                                {
+                                    <span class="small text-muted">Dưới ngưỡng</span>
+                                }
+                            </td>
+                            <td>
+                                <div class="@(b.SoGioVuot > 0 ? "fw-semibold" : "")">@b.CaoNhatGio.ToString("N0") lượt</div>
+                                <div class="small text-muted">
+                                    từ @b.GioCaoNhat.ToLocalTime().ToString("dd/MM/yyyy HH:mm") ·
+                                    @(b.SoGioVuot > 0 ? $"{b.SoGioVuot:N0} giờ chạm ngưỡng" : "dưới ngưỡng")
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>
+
+<div class="card shadow-sm mb-3">
+    <div class="card-body">
+        <h5 class="card-title mb-1">Tất cả địa chỉ IP</h5>
+        <p class="small text-muted">
+            Số lượt, số trang và thời điểm tính trong khoảng đang xem. Trang, thiết bị và trình duyệt là của
+            lần truy cập cuối. Nhiều người dùng chung một mạng có thể hiện cùng một IP.
+            Bấm vào địa chỉ IP để xem lịch sử truy cập, bấm vào số trang để xem các trang IP đó đã mở.
+        </p>
+        <div class="table-responsive">
+            <table id="tblDiaChiIp" class="table table-sm table-hover align-middle ip-bang" style="width:100%">
+                <thead class="table-light">
+                <tr>
+                    <th>Địa chỉ IP</th>
+                    <th class="text-end">Lượt truy cập</th>
+                    <th class="text-end">Số trang</th>
+                    <th>Truy cập đầu</th>
+                    <th>Truy cập cuối</th>
+                    <th>Trang cuối</th>
+                    <th>Thiết bị / trình duyệt</th>
+                </tr>
+                </thead>
+                <tbody>
+                @foreach (var d in Model.DiaChis)
+                {
+                    <tr>
+                        <td>
+                            @LienKetIp(d.DiaChi, tuNgay, denNgay)
+                            @if (ipBatThuong.Contains(d.DiaChi))
+                            {
+                                <span class="badge text-bg-warning ms-1">Bất thường</span>
+                            }
+                            @if (d.DiaChi.Length > 0 && !ExamOnlineSystem.Utility.ChuanHoaIp.LaMayChu(d.DiaChi))
+                            {
+                                <a asp-controller="BaoMat" asp-action="IpBiChan" asp-route-ip="@d.DiaChi"
+                                   class="text-danger ms-1" title="Chặn IP này" aria-label="Chặn IP @d.DiaChi"><i class="bi bi-slash-circle"></i></a>
+                            }
+                        </td>
+                        <td class="text-end">@d.SoLuot</td>
+                        <td class="text-end">
+                            <a asp-action="TrangCuaIp" asp-route-ip="@d.DiaChi" asp-route-kieu="@Model.Kieu"
+                               asp-route-ngay="@ngay" title="Xem các trang đã truy cập">@d.SoTrang</a>
+                        </td>
+                        @* data-order để sắp xếp theo thời gian, không theo chuỗi dd/MM/yyyy *@
+                        <td data-order="@d.LanDau.Ticks">@d.LanDau.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td>
+                        <td data-order="@d.LanCuoi.Ticks">@d.LanCuoi.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td>
+                        <td class="ip-trang">@d.TrangCuoi</td>
+                        <td>
+                            <div>@d.ThietBi</div>
+                            <div class="small text-muted">@d.TrinhDuyet · @d.HeDieuHanh</div>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="card shadow-sm">
+    <div class="card-body">
+        <h5 class="card-title mb-1"><i class="bi bi-calendar-date"></i> IP truy cập theo ngày</h5>
+        <p class="small text-muted">Chỉ liệt kê ngày có lượt truy cập. Bấm vào ngày để xem các IP của ngày đó.</p>
+        <div class="table-responsive">
+            <table id="tblIpTheoNgay" class="table table-sm table-hover align-middle ip-bang" style="width:100%">
+                <thead class="table-light">
+                <tr>
+                    <th>Ngày</th>
+                    <th class="text-end">Số IP</th>
+                    <th class="text-end">Lượt truy cập</th>
+                    <th>IP nhiều lượt nhất</th>
+                </tr>
+                </thead>
+                <tbody>
+                @foreach (var n in Model.TheoNgay)
+                {
+                    var ngayDong = NgayUrl(n.Ngay);
+                    <tr>
+                        <td data-order="@n.Ngay.Ticks">
+                            <a asp-action="DiaChiIp" asp-route-kieu="@Model.Kieu" asp-route-ngay="@ngayDong"
+                               asp-route-nguongPhut="@Model.NguongPhut"
+                               asp-route-nguongGio="@Model.NguongGio">@n.Ngay.ToString("dd/MM/yyyy")</a>
+                        </td>
+                        <td class="text-end">@n.SoIp</td>
+                        <td class="text-end">@n.SoLuot</td>
+                        <td>
+                            @LienKetIp(n.IpNhieuNhat, ngayDong, ngayDong)
+                            <span class="small text-muted">(@n.SoLuotCuaIpNhieuNhat.ToString("N0") lượt)</span>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/thongke-diachiip.js" asp-append-version="true"></script>
+}

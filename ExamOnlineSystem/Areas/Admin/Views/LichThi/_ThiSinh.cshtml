@@ -1,0 +1,170 @@
+@model ExamOnlineSystem.Areas.Admin.Models.LichThiChiTietVM
+@* Danh sách sinh viên dự thi. Thứ tự cột được lichthi-chitiet.js dùng để sắp xếp và lọc *@
+<div class="card shadow-sm">
+    <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <h5 class="mb-0"><i class="bi bi-person-lines-fill"></i> Danh sách sinh viên dự thi (@Model.SinhViens.Count)</h5>
+        <div class="d-flex flex-wrap gap-2">
+            <select id="locTrangThaiSv" class="form-select form-select-sm w-auto">
+                <option value="">-- Tất cả trạng thái --</option>
+                <option value="Chưa thi">Chưa thi</option>
+                <option value="Đang làm bài">Đang làm bài</option>
+                <option value="Đã nộp bài">Đã nộp bài</option>
+            </select>
+            @if (Model.Lops.Count > 1)
+            {
+                <select id="locLopSv" class="form-select form-select-sm w-auto">
+                    <option value="">-- Tất cả lớp --</option>
+                    @foreach (var lop in Model.Lops)
+                    {
+                        <option value="@lop.MaLop">@lop.MaLop - @lop.TenLop</option>
+                    }
+                </select>
+            }
+            @if (Model.Phongs.Count > 1)
+            {
+                <select id="locPhongSv" class="form-select form-select-sm w-auto">
+                    <option value="">-- Tất cả phòng --</option>
+                    @foreach (var p in Model.Phongs)
+                    {
+                        <option value="@p.MaPhong">Phòng @p.MaPhong</option>
+                    }
+                </select>
+            }
+        </div>
+    </div>
+    <div class="card-body">
+        @if (Model.SuaDuoc)
+        {
+            <form asp-action="ThemThiSinh" asp-route-id="@Model.LichThi.Id" method="post" class="row g-2 align-items-center mb-3">
+                <div class="col-auto">
+                    <input name="maSinhVien" class="form-control form-control-sm" placeholder="Mã sinh viên" aria-label="Mã sinh viên cần thêm" required />
+                </div>
+                <div class="col-auto">
+                    <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-person-plus"></i> Thêm thí sinh</button>
+                </div>
+                <div class="col-auto small text-muted">Thêm được cả sinh viên ngoài các lớp tham gia (thi lại, học ghép).</div>
+            </form>
+        }
+        @if (Model.SinhViens.Count == 0)
+        {
+            <p class="text-muted mb-0"><i class="bi bi-info-circle"></i> Chưa có sinh viên nào trong danh sách dự thi.</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table id="tblSinhVienDuThi" class="table table-bordered table-hover align-middle w-100">
+                    <thead>
+                        <tr>
+                            <th class="bg-primary text-white-50 text-center">STT</th>
+                            <th class="bg-primary text-white-50 text-center">SBD</th>
+                            <th class="bg-primary text-white-50">Mã sinh viên</th>
+                            <th class="bg-primary text-white-50">Họ tên</th>
+                            <th class="bg-primary text-white-50">Ngày sinh</th>
+                            <th class="bg-primary text-white-50">Giới tính</th>
+                            <th class="bg-primary text-white-50">Lớp</th>
+                            <th class="bg-primary text-white-50 text-center">Phòng</th>
+                            <th class="bg-primary text-white-50">Email</th>
+                            <th class="bg-primary text-white-50">Số điện thoại</th>
+                            <th class="bg-primary text-white-50 text-center">Trạng thái</th>
+                            <th class="bg-primary text-white-50 text-center">Bắt đầu</th>
+                            <th class="bg-primary text-white-50 text-center">Nộp bài</th>
+                            <th class="bg-primary text-white-50 text-center">Điểm</th>
+                            @if (Model.SuaDuoc)
+                            {
+                                <th class="bg-primary text-white-50 cot-thao-tac"></th>
+                            }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @for (var i = 0; i < Model.SinhViens.Count; i++)
+                        {
+                            var sv = Model.SinhViens[i];
+                            var (ttNhan, ttMau) = sv.TrangThai switch
+                            {
+                                1 => ("Đang làm bài", "warning"),
+                                2 => ("Đã nộp bài", "success"),
+                                _ => ("Chưa thi", "secondary")
+                            };
+                            var theoLop = Model.Lops.Any(l => l.MaLop == sv.MaLop);
+                            <tr>
+                                <td class="text-center">@(i + 1)</td>
+                                <td class="text-center fw-semibold" data-order="@(sv.SoBaoDanh ?? int.MaxValue)">@(sv.SoBaoDanh?.ToString("000") ?? "—")</td>
+                                <td>@sv.MaSinhVien</td>
+                                <td data-search="@sv.HoTen">
+                                    @sv.HoTen
+                                    @if (sv.ThemThuCong)
+                                    {
+                                        <span class="badge text-bg-info">Thêm riêng</span>
+                                    }
+                                </td>
+                                <td data-order="@sv.NgaySinh.ToString("yyyyMMdd")">@sv.NgaySinh.ToString("dd/MM/yyyy")</td>
+                                @* GioiTinh: true = Nam, false = Nữ *@
+                                <td>@(sv.GioiTinh ? "Nam" : "Nữ")</td>
+                                <td>@sv.MaLop</td>
+                                <td class="text-center">@(sv.MaPhong ?? "—")</td>
+                                <td>@sv.Email</td>
+                                <td>@sv.SoDienThoai</td>
+                                <td class="text-center"><span class="badge text-bg-@ttMau">@ttNhan</span></td>
+                                <td class="text-center">@(sv.ThoiGianBatDau.HasValue ? sv.ThoiGianBatDau.Value.ToLocalTime().ToString("dd/MM/yyyy HH:mm") : "—")</td>
+                                <td class="text-center">@(sv.ThoiGianNopBai.HasValue ? sv.ThoiGianNopBai.Value.ToLocalTime().ToString("dd/MM/yyyy HH:mm") : "—")</td>
+                                <td class="text-center fw-semibold">@(sv.Diem.HasValue ? sv.Diem.Value.ToString("0.##") : "—")</td>
+                                @if (Model.SuaDuoc)
+                                {
+                                    <td class="text-center">
+                                        @if (sv.TrangThai == 0)
+                                        {
+                                            @* Thí sinh thuộc lớp tham gia phải ghi lý do loại; người ngoài các lớp thì không cần *@
+                                            <form asp-action="BoThiSinh" asp-route-id="@Model.LichThi.Id" method="post"
+                                                  class="@(theoLop ? "frm-ly-do" : "frm-xac-nhan")"
+                                                  data-tieu-de="Bỏ @sv.MaSinhVien khỏi danh sách?"
+                                                  data-nhac="@(theoLop ? "Lý do loại (vd: không đủ điều kiện dự thi)" : "Sinh viên sẽ không dự thi lịch này.")">
+                                                <input type="hidden" name="duThiId" value="@sv.Id" />
+                                                <input type="hidden" name="lyDo" />
+                                                <button type="submit" class="btn btn-sm btn-outline-danger" title="Bỏ khỏi danh sách dự thi">
+                                                    <i class="bi bi-person-dash"></i>
+                                                </button>
+                                            </form>
+                                        }
+                                    </td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+
+        @if (Model.BiLoais.Count > 0)
+        {
+            <h6 class="mt-4"><i class="bi bi-person-x"></i> Đã loại khỏi danh sách (@Model.BiLoais.Count)</h6>
+            <div class="table-responsive">
+                <table class="table table-sm table-bordered align-middle mb-0">
+                    <thead>
+                        <tr><th>Mã sinh viên</th><th>Họ tên</th><th>Lớp</th><th>Lý do</th><th>Ngày loại</th><th></th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var x in Model.BiLoais)
+                        {
+                            <tr>
+                                <td>@x.SinhVien!.MaSinhVien</td>
+                                <td>@x.SinhVien.HoTen</td>
+                                <td>@x.SinhVien.Lop?.MaLop</td>
+                                <td>@x.LyDo</td>
+                                <td>@DateTime.SpecifyKind(x.NgayLoai, DateTimeKind.Utc).ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td>
+                                <td class="text-center">
+                                    @if (Model.SuaDuoc)
+                                    {
+                                        <form asp-action="ThemThiSinh" asp-route-id="@Model.LichThi.Id" method="post">
+                                            <input type="hidden" name="maSinhVien" value="@x.SinhVien.MaSinhVien" />
+                                            <button type="submit" class="btn btn-sm btn-outline-primary"><i class="bi bi-person-check"></i> Thêm lại</button>
+                                        </form>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>

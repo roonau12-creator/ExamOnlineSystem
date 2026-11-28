@@ -1,5 +1,6 @@
 using ExamOnlineSystem.Models;
 using ExamOnlineSystem.Models.ViewModels;
+using ExamOnlineSystem.Utility;
 
 namespace ExamOnlineSystem.Business.Service.IService;
 
@@ -50,7 +51,7 @@ public interface ICauHoiService
     // Khóa nhận diện câu hỏi đã có: "{DanhMucCauHoiId}|{nội dung chuẩn hóa}" (dùng để bỏ qua câu trùng khi nhập)
     Task<HashSet<string>> GetCauHoiKeysAsync();
     static string TaoKhoa(int danhMucId, string noiDung) =>
-        $"{danhMucId}|{string.Join(' ', noiDung.Normalize().ToLowerInvariant()
+        $"{danhMucId}|{string.Join(' ', NoiDungCauHoi.ThanhChu(noiDung).Normalize().ToLowerInvariant()
             .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))}";
 
     // Thêm nhiều câu hỏi (kèm đáp án) của cùng một giáo viên, lưu một lần

@@ -1,0 +1,59 @@
+@model ExamOnlineSystem.Areas.Admin.Models.LichThiChiTietVM
+@{
+    var daChon = Model.GiamKhaos.Select(g => g.UserId).ToHashSet();
+    // Người đã phân công nhưng không còn là ứng viên (bị khóa, đổi vai trò) vẫn hiện để bỏ được
+    var danhSach = Model.GiamKhaos
+        .Concat(Model.UngVienGiamKhaos.Where(u => !daChon.Contains(u.UserId)))
+        .OrderBy(u => u.HoTen)
+        .ToList();
+    var duocCham = ExamOnlineSystem.Utility.PhanQuyen.CoQuyen(User, ExamOnlineSystem.Utility.Quyen.KetQuaChamBai);
+}
+<div class="card shadow-sm mb-4">
+    <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <h5 class="mb-0"><i class="bi bi-pen"></i> Giám khảo chấm bài (@Model.GiamKhaos.Count)</h5>
+        @if (duocCham)
+        {
+            <a asp-controller="ChamThi" asp-action="Lich" asp-route-id="@Model.LichThi.Id" class="btn btn-sm btn-outline-primary">
+                <i class="bi bi-journal-check"></i> Chấm bài, phúc khảo
+            </a>
+        }
+    </div>
+    <div class="card-body">
+        @if (!Model.PhanCongGiamKhaoDuoc)
+        {
+            <p class="mb-0">@(Model.GiamKhaos.Count == 0 ? "Chưa phân công. Giảng viên phụ trách chấm bài." : string.Join(", ", Model.GiamKhaos.Select(g => g.HoTen)))</p>
+        }
+        else if (danhSach.Count == 0)
+        {
+            <p class="text-muted mb-0">
+                <i class="bi bi-info-circle"></i> Chưa có tài khoản nào mang vai trò Giám khảo (giảng viên phụ trách vẫn chấm được).
+                Quản trị viên gán vai trò tại trang Quản lý tài khoản.
+            </p>
+        }
+        else
+        {
+            <form asp-controller="LichThi" asp-action="PhanCongGiamKhao" asp-route-id="@Model.LichThi.Id" method="post">
+                <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-2 mb-3">
+                    @foreach (var g in danhSach)
+                    {
+                        <div class="col">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" name="userIds" value="@g.UserId"
+                                       id="gk_@(g.UserId)" checked="@daChon.Contains(g.UserId)" />
+                                <label class="form-check-label" for="gk_@(g.UserId)">
+                                    @g.HoTen
+                                    @if (!g.DangHoatDong)
+                                    {
+                                        <span class="badge text-bg-secondary">Đã khóa</span>
+                                    }
+                                    <span class="d-block text-muted small">@g.Email</span>
+                                </label>
+                            </div>
+                        </div>
+                    }
+                </div>
+                <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-check-circle"></i> Lưu giám khảo</button>
+            </form>
+        }
+    </div>
+</div>

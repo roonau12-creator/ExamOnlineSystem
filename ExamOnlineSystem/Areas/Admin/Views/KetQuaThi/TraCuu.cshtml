@@ -1,0 +1,156 @@
+@using ExamOnlineSystem.Models.ViewModels
+@using ExamOnlineSystem.Utility
+@model TraCuuVM
+@{
+    ViewData["Title"] = "Tra cứu kết quả";
+    var lops = ViewData["Lops"] as List<LopChonVM> ?? new();
+    var monHocs = ViewData["MonHocs"] as IEnumerable<MonHoc> ?? Enumerable.Empty<MonHoc>();
+    var loc = Model.Loc;
+    var xuatDuoc = PhanQuyen.CoQuyen(User, Quyen.KetQuaBaiLam);
+    // Giữ nguyên điều kiện lọc khi xuất file
+    var thamSo = new Dictionary<string, string?>
+    {
+        ["TuKhoa"] = loc.TuKhoa,
+        ["LopId"] = loc.LopId?.ToString(),
+        ["MonHocId"] = loc.MonHocId?.ToString(),
+        ["LichThiId"] = loc.LichThiId?.ToString(),
+        ["KetQua"] = loc.KetQua,
+        ["TuNgay"] = loc.TuNgay?.ToString("yyyy-MM-dd"),
+        ["DenNgay"] = loc.DenNgay?.ToString("yyyy-MM-dd")
+    }.Where(x => !string.IsNullOrWhiteSpace(x.Value)).ToDictionary(x => x.Key, x => x.Value!);
+}
+<h3 class="text-black-50 mb-3"><i class="bi bi-search"></i> Tra cứu kết quả</h3>
+
+<form asp-action="TraCuu" method="get" class="card shadow-sm mb-3">
+    <div class="card-body">
+        <div class="row g-2">
+            <div class="col-md-4">
+                <label for="TuKhoa" class="form-label small mb-1">Mã sinh viên hoặc họ tên</label>
+                <input id="TuKhoa" name="TuKhoa" value="@loc.TuKhoa" class="form-control" maxlength="100" />
+            </div>
+            <div class="col-md-4">
+                <label for="LopId" class="form-label small mb-1">Lớp</label>
+                <select id="LopId" name="LopId" class="form-select">
+                    <option value="">Tất cả lớp</option>
+                    @foreach (var l in lops)
+                    {
+                        <option value="@l.Id" selected="@(l.Id == loc.LopId)">@l.MaLop – @l.TenLop</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label for="MonHocId" class="form-label small mb-1">Môn thi</label>
+                <select id="MonHocId" name="MonHocId" class="form-select">
+                    <option value="">Tất cả môn</option>
+                    @foreach (var m in monHocs)
+                    {
+                        <option value="@m.Id" selected="@(m.Id == loc.MonHocId)">@m.TenMonHoc</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label for="KetQua" class="form-label small mb-1">Kết quả</label>
+                <select id="KetQua" name="KetQua" class="form-select">
+                    <option value="">Tất cả</option>
+                    <option value="@BoLocKetQua.Dat" selected="@(loc.KetQua == BoLocKetQua.Dat)">Đạt</option>
+                    <option value="@BoLocKetQua.KhongDat" selected="@(loc.KetQua == BoLocKetQua.KhongDat)">Không đạt</option>
+                    <option value="@BoLocKetQua.ChuaCoDiem" selected="@(loc.KetQua == BoLocKetQua.ChuaCoDiem)">Chưa có điểm</option>
+                </select>
+            </div>
+            <div class="col-6 col-md-3">
+                <label for="TuNgay" class="form-label small mb-1">Thi từ ngày</label>
+                <input id="TuNgay" name="TuNgay" type="date" value="@loc.TuNgay?.ToString("yyyy-MM-dd")" class="form-control" />
+            </div>
+            <div class="col-6 col-md-3">
+                <label for="DenNgay" class="form-label small mb-1">Đến ngày</label>
+                <input id="DenNgay" name="DenNgay" type="date" value="@loc.DenNgay?.ToString("yyyy-MM-dd")" class="form-control" />
+            </div>
+            <div class="col-md-3 d-flex align-items-end gap-2">
+                <button type="submit" class="btn btn-primary"><i class="bi bi-search"></i> Tìm</button>
+                <a asp-action="TraCuu" class="btn btn-outline-secondary">Xóa lọc</a>
+            </div>
+        </div>
+        @if (loc.LichThiId != null)
+        {
+            <input type="hidden" name="LichThiId" value="@loc.LichThiId" />
+        }
+    </div>
+</form>
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+    <div>
+        <strong>@Model.TongSo</strong> kết quả
+        @if (Model.TongSo > Model.Dong.Count)
+        {
+            <span class="text-warning-emphasis">· chỉ hiện @Model.Dong.Count dòng đầu, hãy lọc hẹp hơn hoặc xuất file</span>
+        }
+    </div>
+    @if (xuatDuoc && Model.TongSo > 0)
+    {
+        <div class="d-flex gap-2">
+            <a asp-action="TraCuuExcel" asp-all-route-data="thamSo" class="btn btn-outline-success"><i class="bi bi-file-earmark-excel"></i> Xuất Excel</a>
+            <a asp-action="TraCuuPdf" asp-all-route-data="thamSo" class="btn btn-outline-danger"><i class="bi bi-file-earmark-pdf"></i> Xuất PDF</a>
+        </div>
+    }
+</div>
+
+<div class="table-responsive">
+    <table class="table table-bordered table-hover align-middle small">
+        <thead>
+            <tr>
+                <th class="bg-primary text-white-50">Sinh viên</th>
+                <th class="bg-primary text-white-50">Lớp</th>
+                <th class="bg-primary text-white-50">Môn / lịch thi</th>
+                <th class="bg-primary text-white-50">Ngày thi</th>
+                <th class="bg-primary text-white-50 text-center">Thời gian làm</th>
+                <th class="bg-primary text-white-50 text-center">Đúng</th>
+                <th class="bg-primary text-white-50 text-center">Sai</th>
+                <th class="bg-primary text-white-50 text-center">Điểm</th>
+                <th class="bg-primary text-white-50 text-center">Kết quả</th>
+                <th class="bg-primary text-white-50"></th>
+            </tr>
+        </thead>
+        <tbody>
+            @if (Model.Dong.Count == 0)
+            {
+                <tr><td colspan="10" class="text-center text-muted py-4">Không tìm thấy kết quả phù hợp.</td></tr>
+            }
+            @foreach (var d in Model.Dong)
+            {
+                <tr>
+                    <td><div class="fw-semibold">@d.HoTen</div><div class="text-muted">@d.MaSinhVien</div></td>
+                    <td>@d.MaLop</td>
+                    <td><div>@d.TenMonHoc</div><div class="text-muted">@d.TenLichThi</div></td>
+                    <td class="text-nowrap">@d.NgayThi.ToLocalTime().ToString("dd/MM/yyyy")</td>
+                    <td class="text-center text-nowrap">
+                        @(d.ThoiGianLam is { } tg ? $"{(int)tg.TotalMinutes} phút {tg.Seconds} giây" : "—")
+                    </td>
+                    <td class="text-center text-success">@(d.ThongKe?.Dung.ToString() ?? "—")</td>
+                    <td class="text-center text-danger">@(d.ThongKe?.Sai.ToString() ?? "—")</td>
+                    <td class="text-center text-nowrap">
+                        @if (d.Diem != null)
+                        {
+                            <strong>@d.Diem.Value.ToString("0.##")</strong><span class="text-muted">/@d.TongDiem.ToString("0.##")</span>
+                        }
+                        else
+                        {
+                            <span class="text-muted">@KetQuaLabel.TenTrangThai(d.TrangThai)</span>
+                        }
+                        @if (!d.DaCongBo)
+                        {
+                            <div><span class="badge text-bg-light border">Chưa công bố</span></div>
+                        }
+                    </td>
+                    <td class="text-center"><span class="badge text-bg-@KetQuaLabel.MauDat(d.KetQua)">@d.KetQua</span></td>
+                    <td class="text-center text-nowrap">
+                        <a asp-action="Details" asp-route-id="@d.LichThiId" class="btn btn-sm btn-outline-secondary" title="Kết quả lịch thi"><i class="bi bi-list-ol"></i></a>
+                        @if (xuatDuoc && d.LanThiId != null)
+                        {
+                            <a asp-action="BaiLam" asp-route-id="@d.LanThiId" class="btn btn-sm btn-outline-primary" title="Bài làm"><i class="bi bi-file-earmark-text"></i></a>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>

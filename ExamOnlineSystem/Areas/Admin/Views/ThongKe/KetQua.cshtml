@@ -1,0 +1,181 @@
+@using ExamOnlineSystem.Models.ViewModels
+@model ThongKeKetQuaVM
+@{
+    ViewData["Title"] = "Thống kê kết quả thi";
+    var loc = Model.Loc;
+    var tong = Model.Tong;
+    var thamSo = new Dictionary<string, string?>
+    {
+        ["KhoaId"] = loc.KhoaId?.ToString(),
+        ["MonHocId"] = loc.MonHocId?.ToString(),
+        ["KyThiId"] = loc.KyThiId?.ToString(),
+        ["TuNgay"] = loc.TuNgay?.ToString("yyyy-MM-dd"),
+        ["DenNgay"] = loc.DenNgay?.ToString("yyyy-MM-dd"),
+        ["PhamVi"] = loc.PhamVi
+    }.Where(x => !string.IsNullOrWhiteSpace(x.Value)).ToDictionary(x => x.Key, x => x.Value!);
+    var cacTab = new (string Ma, string Ten, string Cot, List<NhomKetQuaVM> Nhom)[]
+    {
+        ("khoa", "Theo khoa", "Khoa", Model.TheoKhoa),
+        ("mon", "Theo môn học", "Môn học", Model.TheoMon),
+        ("ky", "Theo kỳ thi", "Kỳ thi", Model.TheoKyThi)
+    };
+}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h3 class="text-black-50 mb-0"><i class="bi bi-clipboard2-data"></i> Thống kê kết quả thi</h3>
+    <div class="d-flex gap-2">
+        <a asp-action="KetQuaExcel" asp-all-route-data="thamSo" class="btn btn-outline-success"><i class="bi bi-file-earmark-excel"></i> Xuất Excel</a>
+        <a asp-action="KetQuaPdf" asp-all-route-data="thamSo" class="btn btn-outline-danger"><i class="bi bi-file-earmark-pdf"></i> Xuất PDF</a>
+    </div>
+</div>
+
+<form asp-action="KetQua" method="get" class="card shadow-sm mb-3">
+    <div class="card-body py-2">
+        <div class="row g-2 align-items-end">
+            <div class="col-md-4 col-xl">
+                <label for="KhoaId" class="form-label small mb-1">Khoa của sinh viên</label>
+                <select id="KhoaId" name="KhoaId" class="form-select form-select-sm">
+                    <option value="">Tất cả khoa</option>
+                    @foreach (var m in Model.Khoas)
+                    {
+                        <option value="@m.Id" selected="@(m.Id == loc.KhoaId)">@m.Ten</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-4 col-xl">
+                <label for="MonHocId" class="form-label small mb-1">Môn học</label>
+                <select id="MonHocId" name="MonHocId" class="form-select form-select-sm">
+                    <option value="">Tất cả môn</option>
+                    @foreach (var m in Model.MonHocs)
+                    {
+                        <option value="@m.Id" selected="@(m.Id == loc.MonHocId)">@m.Ten</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-4 col-xl">
+                <label for="KyThiId" class="form-label small mb-1">Kỳ thi</label>
+                <select id="KyThiId" name="KyThiId" class="form-select form-select-sm">
+                    <option value="">Tất cả</option>
+                    @foreach (var m in Model.KyThis)
+                    {
+                        <option value="@m.Id" selected="@(m.Id == loc.KyThiId)">@m.Ten</option>
+                    }
+                    <option value="@BoLocThongKeKetQua.KhongThuocKyThi" selected="@(loc.KyThiId == BoLocThongKeKetQua.KhongThuocKyThi)">Không thuộc kỳ thi nào</option>
+                </select>
+            </div>
+            <div class="col-6 col-md-3 col-xl-auto">
+                <label for="TuNgay" class="form-label small mb-1">Từ ngày</label>
+                <input id="TuNgay" name="TuNgay" type="date" value="@loc.TuNgay?.ToString("yyyy-MM-dd")" class="form-control form-control-sm" />
+            </div>
+            <div class="col-6 col-md-3 col-xl-auto">
+                <label for="DenNgay" class="form-label small mb-1">Đến ngày</label>
+                <input id="DenNgay" name="DenNgay" type="date" value="@loc.DenNgay?.ToString("yyyy-MM-dd")" class="form-control form-control-sm" />
+            </div>
+            <div class="col-md-4 col-xl">
+                <label for="PhamVi" class="form-label small mb-1">Điểm được tính</label>
+                <select id="PhamVi" name="PhamVi" class="form-select form-select-sm">
+                    <option value="@BoLocThongKeKetQua.DaXacNhan" selected="@(!loc.TinhMoiDiem)">Đã xác nhận kết quả</option>
+                    <option value="@BoLocThongKeKetQua.MoiDiem" selected="@loc.TinhMoiDiem">Mọi bài có điểm</option>
+                </select>
+            </div>
+            <div class="col-md-2 col-xl-auto d-flex gap-2">
+                <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-funnel"></i> Lọc</button>
+                <a asp-action="KetQua" class="btn btn-sm btn-outline-secondary">Xóa lọc</a>
+            </div>
+        </div>
+    </div>
+</form>
+
+@if (Model.SoCaChuaXacNhan > 0)
+{
+    <div class="alert alert-warning py-2">
+        <i class="bi bi-hourglass-split"></i> Có <strong>@Model.SoCaChuaXacNhan</strong> ca thi đã có điểm nhưng chưa xác nhận kết quả
+        nên chưa được tính vào đạt, không đạt và điểm trung bình.
+        <a asp-action="KetQua" asp-all-route-data='new Dictionary<string, string>(thamSo) { ["PhamVi"] = BoLocThongKeKetQua.MoiDiem }' class="alert-link">Tính cả các ca này</a>
+    </div>
+}
+else if (loc.TinhMoiDiem)
+{
+    <div class="alert alert-info py-2"><i class="bi bi-info-circle"></i> Đang tính cả điểm chưa xác nhận: số liệu có thể còn thay đổi.</div>
+}
+
+<div class="row row-cols-2 row-cols-md-4 g-3 mb-3">
+    <div class="col"><div class="card h-100"><div class="card-body py-2">
+        <div class="text-muted small">Tổng số thí sinh</div>
+        <div class="fs-3 fw-bold" data-so="thi-sinh">@tong.SoThiSinh</div>
+        <div class="small text-muted">đã thi: @tong.SoThiSinhDaThi</div>
+    </div></div></div>
+    <div class="col"><div class="card h-100"><div class="card-body py-2">
+        <div class="text-muted small">Tổng số kỳ thi</div>
+        <div class="fs-3 fw-bold" data-so="ky-thi">@Model.SoKyThi</div>
+        <div class="small text-muted">@tong.SoCaThi ca thi</div>
+    </div></div></div>
+    <div class="col"><div class="card h-100"><div class="card-body py-2">
+        <div class="text-muted small">Tổng số lượt thi</div>
+        <div class="fs-3 fw-bold" data-so="luot-thi">@tong.SoLuotThi</div>
+        <div class="small text-muted">mọi lần làm bài</div>
+    </div></div></div>
+    <div class="col"><div class="card h-100"><div class="card-body py-2">
+        <div class="text-muted small">Điểm trung bình (thang 10)</div>
+        <div class="fs-3 fw-bold" data-so="diem-tb">@(tong.DiemTrungBinh?.ToString("0.00") ?? "—")</div>
+        <div class="small text-muted">trên @tong.SoBaiCoDiem bài có điểm</div>
+    </div></div></div>
+    <div class="col"><div class="card h-100"><div class="card-body py-2">
+        <div class="text-muted small"><span class="bd-o bd-dat" aria-hidden="true"></span> Số bài đạt</div>
+        <div class="fs-3 fw-bold" data-so="dat">@tong.SoDat</div>
+        <div class="small text-muted">mỗi sinh viên mỗi lịch một bài</div>
+    </div></div></div>
+    <div class="col"><div class="card h-100"><div class="card-body py-2">
+        <div class="text-muted small"><span class="bd-o bd-khong" aria-hidden="true"></span> Số bài không đạt</div>
+        <div class="fs-3 fw-bold" data-so="khong-dat">@tong.SoKhongDat</div>
+        <div class="small text-muted">theo điểm đạt của từng lịch</div>
+    </div></div></div>
+    <div class="col"><div class="card h-100"><div class="card-body py-2">
+        <div class="text-muted small">Tỷ lệ đạt</div>
+        <div class="fs-3 fw-bold" data-so="ti-le">@(tong.TiLeDat == null ? "—" : $"{tong.TiLeDat:0.#}%")</div>
+        <div class="small text-muted">@tong.SoDat/@tong.SoBaiCoDiem bài</div>
+    </div></div></div>
+</div>
+
+<div class="card shadow-sm">
+    <div class="card-header bg-white pb-0 border-bottom-0">
+        <ul class="nav nav-tabs" role="tablist">
+            @for (var i = 0; i < cacTab.Length; i++)
+            {
+                var t = cacTab[i];
+                <li class="nav-item" role="presentation">
+                    <button type="button" class="nav-link @(i == 0 ? "active" : "")" data-bs-toggle="tab" data-bs-target="#tab-@t.Ma"
+                            role="tab" aria-selected="@(i == 0 ? "true" : "false")">@t.Ten (@t.Nhom.Count)</button>
+                </li>
+            }
+        </ul>
+    </div>
+    <div class="card-body tab-content">
+        @for (var i = 0; i < cacTab.Length; i++)
+        {
+            var t = cacTab[i];
+            <div class="tab-pane fade @(i == 0 ? "show active" : "")" id="tab-@t.Ma" role="tabpanel">
+                <h6 class="mb-3">Số bài đạt và không đạt @t.Ten.ToLower()</h6>
+                <partial name="_BieuDoDat" model="t.Nhom" />
+                <partial name="_BangKetQua" model="(t.Cot, t.Nhom)" />
+            </div>
+        }
+    </div>
+</div>
+
+<style>
+    /* Hai màu đã kiểm tra phân biệt được với người mù màu; số liệu luôn dùng màu chữ */
+    .bd-o { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 2px; }
+    .bd-dat { background: #257de0; }
+    .bd-khong { background: #f47230; }
+    .bd-chu-giai { display: flex; gap: 1rem; }
+    .bd-dong { display: grid; grid-template-columns: minmax(8rem, 16rem) 1fr 11rem; gap: .75rem; align-items: center; padding: .3rem 0; }
+    .bd-ten { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .bd-ray { display: flex; gap: 2px; height: 14px; }
+    .bd-doan { height: 100%; min-width: 3px; }
+    .bd-doan:last-child { border-radius: 0 4px 4px 0; }
+    .bd-doan:hover { filter: brightness(.85); }
+    @@media (max-width: 767.98px) {
+        .bd-dong { grid-template-columns: 1fr auto; row-gap: .15rem; }
+        .bd-ray { grid-column: 1 / -1; grid-row: 2; }
+    }
+</style>

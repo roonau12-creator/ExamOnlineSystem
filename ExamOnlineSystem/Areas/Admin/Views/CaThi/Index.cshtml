@@ -1,0 +1,85 @@
+@model CaThi
+@{
+    ViewData["Title"] = "Ca thi";
+    var cacCa = ViewData["CaThis"] as List<CaThi> ?? new();
+}
+<h3 class="text-black-50 mb-3"><i class="bi bi-clock"></i> Ca thi</h3>
+<p class="text-muted">Khung giờ dùng để điền nhanh khi lập lịch thi. Sửa hoặc xóa ca không đổi giờ của lịch thi đã tạo.</p>
+
+<div class="row g-4">
+    <div class="col-lg-4">
+        <div class="card shadow-sm">
+            <div class="card-header bg-primary text-white">
+                <h5 class="mb-0">@(Model.Id == 0 ? "Thêm ca thi" : "Sửa ca thi")</h5>
+            </div>
+            <div class="card-body">
+                <form asp-action="Luu" method="post">
+                    <input type="hidden" asp-for="Id" />
+                    <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+                    <div class="mb-3">
+                        <label asp-for="TenCa" class="form-label"></label>
+                        <input asp-for="TenCa" class="form-control" placeholder="vd: Ca 5" />
+                        <span asp-validation-for="TenCa" class="text-danger"></span>
+                    </div>
+                    <div class="row g-3 mb-3">
+                        <div class="col-6">
+                            <label asp-for="GioBatDau" class="form-label"></label>
+                            <input asp-for="GioBatDau" type="time" asp-format="{0:HH:mm}" class="form-control" />
+                            <span asp-validation-for="GioBatDau" class="text-danger"></span>
+                        </div>
+                        <div class="col-6">
+                            <label asp-for="GioKetThuc" class="form-label"></label>
+                            <input asp-for="GioKetThuc" type="time" asp-format="{0:HH:mm}" class="form-control" />
+                            <span asp-validation-for="GioKetThuc" class="text-danger"></span>
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-primary"><i class="bi bi-check-circle"></i> Lưu</button>
+                    @if (Model.Id != 0)
+                    {
+                        <a asp-action="Index" class="btn btn-secondary">Hủy</a>
+                    }
+                </form>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-8">
+        <div class="table-responsive">
+            <table class="table table-bordered table-hover align-middle">
+                <thead>
+                    <tr>
+                        <th class="bg-primary text-white-50">Tên ca</th>
+                        <th class="bg-primary text-white-50 text-center">Bắt đầu</th>
+                        <th class="bg-primary text-white-50 text-center">Kết thúc</th>
+                        <th class="bg-primary text-white-50 text-center">Số phút</th>
+                        <th class="bg-primary text-white-50"></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (cacCa.Count == 0)
+                    {
+                        <tr><td colspan="5" class="text-center text-muted py-4">Chưa có ca thi nào.</td></tr>
+                    }
+                    @foreach (var c in cacCa)
+                    {
+                        <tr>
+                            <td class="fw-semibold">@c.TenCa</td>
+                            <td class="text-center">@c.GioBatDau.ToString("HH:mm")</td>
+                            <td class="text-center">@c.GioKetThuc.ToString("HH:mm")</td>
+                            <td class="text-center">@((c.GioKetThuc - c.GioBatDau).TotalMinutes)</td>
+                            <td class="text-center text-nowrap">
+                                <a asp-action="Index" asp-route-id="@c.Id" class="btn btn-sm btn-outline-primary" title="Sửa"><i class="bi bi-pencil-square"></i></a>
+                                <form asp-action="Xoa" asp-route-id="@c.Id" method="post" class="d-inline" onsubmit="return confirm('Xóa ca thi này?')">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger" title="Xóa"><i class="bi bi-trash3"></i></button>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

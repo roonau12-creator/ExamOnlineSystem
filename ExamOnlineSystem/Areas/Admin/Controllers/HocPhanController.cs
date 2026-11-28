@@ -5,11 +5,12 @@ using ExamOnlineSystem.Utility;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
+using Microsoft.EntityFrameworkCore;
 
 namespace ExamOnlineSystem.Areas.Admin.Controllers;
 
 [Area("Admin")]
-[Authorize(Roles = SD.Role_Admin + "," +SD.Role_Teacher)]
+[Authorize(Policy = Quyen.DanhMucQuanLy)]
 public class HocPhanController : Controller
 {
     private readonly IHocPhanService _hocPhanService;
@@ -22,7 +23,6 @@ public class HocPhanController : Controller
     }
 
     // GET: /HocPhan
-    [AllowAnonymous]
     public async Task<IActionResult> Index()
     {
         var hocPhans = await _hocPhanService.GetAllHocPhanAsync();
@@ -123,7 +123,15 @@ public class HocPhanController : Controller
             return RedirectToAction("Index");
         }
 
-        await _hocPhanService.DeleteHocPhanAsync(id);
+        try
+        {
+            await _hocPhanService.DeleteHocPhanAsync(id);
+        }
+        catch (DbUpdateException)
+        {
+            TempData["error"] = "Không thể xóa học phần: còn lớp học phần liên quan. Hãy xóa lớp học phần trước.";
+            return RedirectToAction("Index");
+        }
         TempData["success"] = "Xóa học phần thành công";
         return RedirectToAction("Index");
     }

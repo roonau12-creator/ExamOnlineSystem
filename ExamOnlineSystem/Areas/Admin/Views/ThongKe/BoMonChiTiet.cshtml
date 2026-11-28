@@ -1,19 +1,16 @@
 @using ExamOnlineSystem.Models.ViewModels
 @using ExamOnlineSystem.Utility
+@inject ExamOnlineSystem.Business.Service.IService.IMucDoKhoService MucDoService
 @model ExamOnlineSystem.Models.ViewModels.ThongKeBoMonChiTietVM
 @{
     var b = Model.BoMon;
     ViewData["Title"] = "Thống kê " + b.TenBoMon;
     var mauXl = KetQuaLabel.MauXepLoai(b.XepLoai);
 
-    // Phân bố câu hỏi theo mức độ (CauHoiLabel.TenMucDo: 1 Dễ … 4 Rất khó)
-    var theoMucDo = new[]
-    {
-        (MucDo: 1, SoLuong: b.SoCauHoiDe, Mau: "success"),
-        (MucDo: 2, SoLuong: b.SoCauHoiTrungBinh, Mau: "info"),
-        (MucDo: 3, SoLuong: b.SoCauHoiKho, Mau: "warning"),
-        (MucDo: 4, SoLuong: b.SoCauHoiRatKho, Mau: "danger")
-    };
+    // Phân bố câu hỏi theo mức độ, từ dễ đến khó
+    var theoMucDo = (await MucDoService.LayDanhSachAsync()).TatCa
+        .Select(m => (Ten: m.TenMucDo, SoLuong: b.SoCauHoiTheoMucDo.GetValueOrDefault(m.Id), Mau: m.MauSac))
+        .ToList();
 }
 
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
@@ -106,11 +103,11 @@
                 }
                 else
                 {
-                    foreach (var (mucDo, soLuong, mau) in theoMucDo)
+                    foreach (var (ten, soLuong, mau) in theoMucDo)
                     {
                         var tiLe = (int)Math.Round(soLuong * 100.0 / b.SoCauHoi);
                         <div class="d-flex align-items-center gap-2 mb-2">
-                            <div class="text-nowrap small" style="width:100px">@CauHoiLabel.TenMucDo(mucDo)</div>
+                            <div class="text-nowrap small" style="width:100px">@ten</div>
                             <div class="progress flex-grow-1" role="progressbar" aria-valuenow="@tiLe" aria-valuemin="0" aria-valuemax="100" style="height:1.25rem">
                                 <div class="progress-bar bg-@mau" style="width:@tiLe%">@(tiLe > 10 ? tiLe + "%" : "")</div>
                             </div>

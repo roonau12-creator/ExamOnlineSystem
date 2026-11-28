@@ -1,6 +1,8 @@
 ﻿@using ExamOnlineSystem.Utility
 @{
-    @if (User.IsInRole(SD.Role_Admin) || User.IsInRole(SD.Role_Teacher))
+    // Người vừa là cán bộ vừa dự thi: trang dự thi (area Customer) giữ layout chung để còn menu dự thi
+    var trangDuThi = ViewContext.RouteData.Values["area"]?.ToString() == "Customer" && User.LaThiSinh();
+    @if (User.TrangQuanTri() != null && !trangDuThi)
     {
         Layout = "_AdminLayout";
     }

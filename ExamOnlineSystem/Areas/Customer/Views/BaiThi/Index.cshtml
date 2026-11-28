@@ -1,0 +1,133 @@
+@model SinhVienDetailVM
+@{
+    ViewData["Title"] = "Bài thi của tôi";
+    ViewData["Nav"] = "baithi";
+    ViewData["Breadcrumb"] = new[] { new MucDuongDan("Bài thi của tôi") };
+    var now = DateTime.UtcNow;
+    var nhom = (Dictionary<int, NhomBaiThi>)ViewData["Nhom"]!;
+    var tab = ViewData["Tab"] as NhomBaiThi?;
+
+    // Kỳ thi không dự thi (đã qua mà không làm) chỉ hiện ở tab "Tất cả"
+    var tatCa = Model.LichThis.Where(l => !l.DaHuy).OrderByDescending(l => l.ThoiGianBatDau).ToList();
+    var dangXem = tab == null ? tatCa : tatCa.Where(l => nhom[l.LichThiId] == tab).ToList();
+    if (tab is NhomBaiThi.SapThi)
+    {
+        dangXem = dangXem.OrderBy(l => l.ThoiGianBatDau).ToList();
+    }
+    int Dem(NhomBaiThi n) => nhom.Values.Count(x => x == n);
+
+    var cacTab = new (string? Ma, string Ten, int So, string Icon)[]
+    {
+        (null, "Tất cả", tatCa.Count, "bi-collection"),
+        ("sap-thi", "Sắp thi", Dem(NhomBaiThi.SapThi), "bi-calendar-event"),
+        ("dang-lam", "Đang làm bài", Dem(NhomBaiThi.DangLam), "bi-pencil-square"),
+        ("da-nop", "Đã nộp", Dem(NhomBaiThi.DaNop), "bi-send-check"),
+        ("co-ket-qua", "Đã có kết quả", Dem(NhomBaiThi.CoKetQua), "bi-award")
+    };
+    var moTaRong = tab switch
+    {
+        NhomBaiThi.SapThi => "Bạn chưa có kỳ thi nào sắp diễn ra.",
+        NhomBaiThi.DangLam => "Bạn không có bài nào đang làm dở.",
+        NhomBaiThi.DaNop => "Không có bài nào đang chờ công bố kết quả.",
+        NhomBaiThi.CoKetQua => "Chưa có bài thi nào được công bố kết quả.",
+        _ => "Bạn chưa có bài thi nào, hoặc không có bài khớp từ khóa."
+    };
+    var maTab = tab switch
+    {
+        NhomBaiThi.SapThi => "sap-thi",
+        NhomBaiThi.DangLam => "dang-lam",
+        NhomBaiThi.DaNop => "da-nop",
+        NhomBaiThi.CoKetQua => "co-ket-qua",
+        _ => null
+    };
+}
+
+<section class="sp-card" data-sp-table data-page-size="10" aria-labelledby="ttBaiThi">
+    <h2 class="visually-hidden" id="ttBaiThi">Danh sách bài thi</h2>
+    <nav class="sp-tabs" aria-label="Lọc theo tiến độ">
+        @foreach (var t in cacTab)
+        {
+            <a class="sp-tab @(t.Ma == maTab ? "active" : "")" asp-action="Index" asp-route-tab="@t.Ma" aria-current="@(t.Ma == maTab ? "page" : null)">
+                <i class="bi @t.Icon"></i>@t.Ten <span class="sp-count">@t.So</span>
+            </a>
+        }
+    </nav>
+
+    <div class="sp-card-body border-bottom py-3">
+        <div class="sp-toolbar">
+            <label class="sp-search mb-0">
+                <span class="visually-hidden">Tìm kiếm</span>
+                <i class="bi bi-search" aria-hidden="true"></i>
+                <input type="search" class="form-control" placeholder="Tìm kỳ thi, môn học..." data-sp-search />
+            </label>
+            <span class="small text-muted ms-auto"><span data-sp-count>@dangXem.Count</span> bài thi</span>
+        </div>
+    </div>
+
+    <div data-sp-table-wrap class="table-responsive">
+        <table class="table sp-table sp-table-stack align-middle">
+            <thead>
+                <tr>
+                    <th data-sort="ten" scope="col">Kỳ thi</th>
+                    <th data-sort="mon" scope="col">Môn học</th>
+                    <th data-sort="ngay" scope="col">Ngày thi</th>
+                    <th scope="col">Thời lượng</th>
+                    <th data-sort="diem" scope="col" class="text-center">Điểm</th>
+                    <th scope="col">Trạng thái</th>
+                    <th scope="col" class="text-end">Thao tác</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var l in dangXem)
+                {
+                    var n = nhom[l.LichThiId];
+                    var bd = l.ThoiGianBatDau.ToLocalTime();
+                    var vaoThi = HienThiCong.VaoThiDuoc(l, now);
+                    <tr data-row data-search="@l.TenLichThi @l.TenMonHoc @l.MaLichThi"
+                        data-s-ten="@l.TenLichThi" data-s-mon="@l.TenMonHoc" data-s-ngay="@bd.ToString("yyyyMMddHHmm")" data-s-diem="@((l.DaCongBo ? l.DiemHe10 : null)?.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) ?? "-1")">
+                        <td class="sp-td-main">
+                            <div class="fw-semibold">@l.TenLichThi</div>
+                            <div class="small text-muted"><span class="sp-code">@l.MaLichThi</span>@(l.SoLuotThi > 1 ? $" · {l.SoLuotThi} lượt" : "")</div>
+                        </td>
+                        <td data-label="Môn học">@l.TenMonHoc</td>
+                        <td data-label="Ngày thi" class="text-nowrap">@bd.ToString("dd/MM/yyyy HH:mm")</td>
+                        <td data-label="Thời lượng" class="text-nowrap">@l.ThoiLuong phút</td>
+                        <td data-label="Điểm" class="text-center text-nowrap tabular">
+                            @if (l.DaCongBo && l.Diem.HasValue)
+                            {
+                                <strong>@l.Diem.Value.ToString("0.##")</strong><span class="text-muted">/@l.TongDiem.ToString("0.##")</span>
+                                <div class="small"><span class="@HienThiCong.LopKetQua(l.Dat)">@HienThiCong.TenKetQua(l.Dat)</span></div>
+                            }
+                            else
+                            {
+                                <span class="text-muted">—</span>
+                            }
+                        </td>
+                        <td data-label="Trạng thái"><span class="@HienThiCong.LopBadge(n)">@HienThiCong.Ten(n)</span></td>
+                        <td class="text-end sp-td-actions">
+                            <div class="d-flex gap-2 justify-content-end flex-wrap">
+                                <a asp-controller="LichThi" asp-action="ChiTiet" asp-route-id="@l.LichThiId" class="btn btn-light btn-sm text-nowrap"><i class="bi bi-info-circle me-1"></i>Chi tiết</a>
+                                @if (n == NhomBaiThi.DangLam && vaoThi)
+                                {
+                                    <a asp-controller="LichThi" asp-action="XacNhan" asp-route-id="@l.LichThiId" class="btn btn-warning btn-sm text-nowrap"><i class="bi bi-arrow-clockwise me-1"></i>Tiếp tục làm bài</a>
+                                }
+                                else if (vaoThi)
+                                {
+                                    <a asp-controller="LichThi" asp-action="XacNhan" asp-route-id="@l.LichThiId" class="btn btn-primary btn-sm text-nowrap"><i class="bi bi-play-fill"></i> @(l.SoLuotDaDong > 0 ? "Thi lại" : "Vào thi")</a>
+                                }
+                                @if (n == NhomBaiThi.CoKetQua && l.LanThiMoiNhatId is { } lanId)
+                                {
+                                    <a asp-controller="KetQuaThi" asp-action="Bai" asp-route-id="@lanId" class="btn btn-outline-primary btn-sm text-nowrap"><i class="bi bi-bar-chart me-1"></i>Xem kết quả</a>
+                                }
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <div data-sp-empty class="d-none">
+        <partial name="_TrangThaiRong" model='new TrangThaiRongVM("bi-inbox", "Không có bài thi nào", moTaRong)' />
+    </div>
+    <div class="sp-card-footer sp-pagination d-none" data-sp-pager></div>
+</section>

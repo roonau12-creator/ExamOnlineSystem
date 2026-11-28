@@ -27,7 +27,36 @@ public class KyThiChiTietVM
     public double? Diem { get; set; }
     public List<SinhVienLanThiItem> LanThis { get; set; } = new();
 
+    // Quy tắc của kỳ thi (không bao giờ chứa mật khẩu, chỉ cho biết có cần nhập hay không)
+    public double DiemDat { get; set; }
+    public int SoLanThiToiDa { get; set; } = 1;
+    public bool KiemTraRoiTab { get; set; }
+    public int SoLanCanhBaoRoiTab { get; set; }
+    public bool ChanSaoChep { get; set; }
+    public bool YeuCauToanManHinh { get; set; }
+    public bool GiamSatWebcam { get; set; }
+    public int PhutChupAnh { get; set; }
+
+    // Lượt đang làm dở: hạn nộp (UTC, đã tính giờ giám thị cộng thêm); null = không có
+    public DateTime? HanLuotDangLam { get; set; }
+    public DateTime DongLuc => HanLuotDangLam > ThoiGianKetThuc ? HanLuotDangLam.Value : ThoiGianKetThuc;
+    public string? LyDoDinhChi { get; set; }
+    public bool CoMatKhau { get; set; }
+    public string? NoiQuy { get; set; }
+
     public double? DiemHe10 => QuyDoiDiem.He10(Diem, TongDiem);
+
+    public bool BiDinhChi => LanThis.Any(l => l.TrangThai == QuyTacLuotThi.LanThiBiDinhChi);
+    public int SoLuotConLai => QuyTacLuotThi.SoLuotConLai(TrangThai, LanThis.Count(l => l.TrangThai != 0), SoLanThiToiDa);
+    public bool ConDuocThi => !DaHuy && QuyTacLuotThi.ConDuocThi(TrangThai, LanThis.Count(l => l.TrangThai != 0), BiDinhChi, SoLanThiToiDa);
+
+    public bool DaHuy { get; set; }
+    public bool DaCongBo { get; set; }
+    public bool TinhDiemTungPhan { get; set; }
+    public string? LyDoHuy { get; set; }
+    public string? PhongThi { get; set; }
+    public string? DiaDiemPhong { get; set; }
+    public int? SoBaoDanh { get; set; }
 }
 
 // Trang "Xác nhận vào thi" (/Customer/LichThi/XacNhan/{id}): kiểm tra trước khi bắt đầu làm bài

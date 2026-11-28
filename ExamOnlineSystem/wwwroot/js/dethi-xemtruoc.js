@@ -34,7 +34,7 @@ $(function () {
             var $c = $(this);
             var diemCau = parseFloat(this.dataset.diem) || 0;
             var $kq = $c.find(".ket-qua-cau");
-            if (this.dataset.loai !== "1") {
+            if (this.dataset.loai === "2") {
                 coTuLuan = true;
                 $kq.removeClass("text-success text-danger").addClass("text-secondary").text("Tự luận — chấm tay");
                 return;

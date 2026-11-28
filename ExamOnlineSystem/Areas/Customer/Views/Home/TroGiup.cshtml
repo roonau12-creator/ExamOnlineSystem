@@ -1,0 +1,74 @@
+@{
+    ViewData["Title"] = "Trợ giúp & hỗ trợ";
+    ViewData["Nav"] = "trogiup";
+    ViewData["Breadcrumb"] = new[] { new MucDuongDan("Trợ giúp & hỗ trợ") };
+    var cauHoi = new (string Hoi, string Dap)[]
+    {
+        ("Làm sao để được dự thi một kỳ thi?",
+         "Danh sách dự thi do phòng đào tạo và giảng viên xếp theo lớp học phần. Khi bạn có tên, kỳ thi sẽ hiện ở mục \"Kỳ thi có thể tham gia\" và bạn nhận được thông báo. Nếu thiếu kỳ thi, hãy liên hệ giảng viên phụ trách."),
+        ("Khi nào tôi bắt đầu làm bài được?",
+         "Chỉ trong khung giờ thi. Trước giờ mở, nút \"Vào thi\" bị khóa và trang tự tải lại đúng lúc bài thi mở. Trước khi vào thi, bạn cần đọc quy định và tích ô đồng ý."),
+        ("Đồng hồ đếm ngược tính như thế nào?",
+         "Đồng hồ bắt đầu khi bạn bấm bắt đầu làm bài và do máy chủ tính. Đóng trình duyệt hay tải lại trang không dừng đồng hồ. Khi còn dưới 10 phút, đồng hồ chuyển màu cam; dưới 5 phút chuyển màu đỏ."),
+        ("Mất mạng trong lúc thi thì sao?",
+         "Câu trả lời được lưu tự động sau mỗi lần chọn. Câu chưa gửi được sẽ được giữ trên máy và tự gửi lại khi có mạng. Vào lại bài thi sẽ khôi phục các câu đã lưu. Hãy báo ngay cho giám thị nếu mất mạng lâu."),
+        ("Hết giờ mà chưa bấm nộp bài?",
+         "Bài được nộp tự động với các câu đã lưu, kể cả khi bạn đã đóng trình duyệt."),
+        ("Tôi có sửa được bài sau khi nộp không?",
+         "Không. Bài đã nộp không sửa được. Nếu kỳ thi cho phép nhiều lượt, bạn có thể thi lại trong khung giờ và điểm cao nhất được tính."),
+        ("Khi nào tôi xem được điểm?",
+         "Sau khi bài được chấm xong và kết quả được xác nhận công bố. Bạn sẽ nhận thông báo khi có kết quả."),
+        ("Làm sao để gửi phúc khảo?",
+         "Vào mục Phúc khảo và chọn \"Gửi yêu cầu\", hoặc bấm \"Gửi phúc khảo\" ở trang chi tiết kết quả. Bạn có " + PhucKhao.SoNgayNhan + " ngày kể từ khi công bố, mỗi lượt thi gửi một lần."),
+        ("Thông tin trong hồ sơ của tôi bị sai?",
+         "Bạn tự sửa được số điện thoại, địa chỉ và ảnh đại diện. Mã sinh viên, họ tên, ngày sinh, khoa và lớp do phòng đào tạo quản lý, nên hãy liên hệ phòng đào tạo để điều chỉnh.")
+    };
+}
+
+<div class="row g-3">
+    <div class="col-xl-8">
+        <section class="sp-card" aria-labelledby="ttHoiDap">
+            <div class="sp-card-header"><h2 class="sp-card-title" id="ttHoiDap"><i class="bi bi-question-circle"></i> Câu hỏi thường gặp</h2></div>
+            <div class="sp-card-body">
+                <div class="accordion accordion-flush" id="hoiDap">
+                    @for (var i = 0; i < cauHoi.Length; i++)
+                    {
+                        <div class="accordion-item">
+                            <h3 class="accordion-header">
+                                <button class="accordion-button @(i == 0 ? "" : "collapsed") fw-semibold" type="button" data-bs-toggle="collapse" data-bs-target="#hd@(i)"
+                                        aria-expanded="@(i == 0 ? "true" : "false")" aria-controls="hd@(i)">@cauHoi[i].Hoi</button>
+                            </h3>
+                            <div id="hd@(i)" class="accordion-collapse collapse @(i == 0 ? "show" : "")" data-bs-parent="#hoiDap">
+                                <div class="accordion-body text-muted">@cauHoi[i].Dap</div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+        </section>
+    </div>
+    <div class="col-xl-4 d-flex flex-column gap-3">
+        <section class="sp-card" aria-labelledby="ttLienHe">
+            <div class="sp-card-header"><h2 class="sp-card-title" id="ttLienHe"><i class="bi bi-headset"></i> Liên hệ hỗ trợ</h2></div>
+            <div class="sp-card-body">
+                <dl class="sp-dl" style="grid-template-columns:auto 1fr">
+                    <dt><i class="bi bi-envelope"></i></dt><dd>hotro@example.vn</dd>
+                    <dt><i class="bi bi-telephone"></i></dt><dd>(028) 0000 0000</dd>
+                    <dt><i class="bi bi-clock"></i></dt><dd>7:30 – 17:00, thứ Hai đến thứ Sáu</dd>
+                </dl>
+                <div class="alert alert-warning small mt-3 mb-0"><i class="bi bi-exclamation-triangle me-1"></i>Gặp sự cố <strong>trong lúc thi</strong>: báo ngay cho giám thị phòng thi hoặc giảng viên phụ trách.</div>
+            </div>
+        </section>
+        <section class="sp-card" aria-labelledby="ttKiemTra">
+            <div class="sp-card-header"><h2 class="sp-card-title" id="ttKiemTra"><i class="bi bi-pc-display"></i> Trước khi thi</h2></div>
+            <div class="sp-card-body small">
+                <ul class="mb-0 ps-3 d-grid gap-1">
+                    <li>Dùng phiên bản mới của Chrome, Edge hoặc Firefox.</li>
+                    <li>Kiểm tra kết nối mạng ổn định, sạc đầy pin.</li>
+                    <li>Đóng các tab và ứng dụng khác.</li>
+                    <li>Kỳ thi có giám sát webcam: cho phép trình duyệt dùng camera.</li>
+                </ul>
+            </div>
+        </section>
+    </div>
+</div>

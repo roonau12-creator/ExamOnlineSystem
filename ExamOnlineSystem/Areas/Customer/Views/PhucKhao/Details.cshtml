@@ -1,0 +1,39 @@
+@model PhucKhaoSinhVienVM
+@{
+    ViewData["Title"] = "Chi tiết phúc khảo";
+    ViewData["Nav"] = "phuckhao";
+    ViewData["Breadcrumb"] = new[] { new MucDuongDan("Phúc khảo", Url.Action("Index")), new MucDuongDan(Model.TenLichThi) };
+    var xong = !PhucKhao.DangMo(Model.TrangThai);
+}
+
+<div class="row g-3">
+    <div class="col-xl-8">
+        <section class="sp-card" aria-labelledby="ttTienTrinh">
+            <div class="sp-card-header">
+                <h2 class="sp-card-title" id="ttTienTrinh"><i class="bi bi-diagram-3"></i> Tiến trình xử lý</h2>
+                <span class="small text-muted">Gửi lúc @Model.NgayGui.ToLocalTime().ToString("HH:mm dd/MM/yyyy")</span>
+            </div>
+            <div class="sp-card-body">
+                <partial name="_TienTrinhPhucKhao" model="Model" />
+            </div>
+        </section>
+    </div>
+    <div class="col-xl-4">
+        <section class="sp-card" aria-labelledby="ttBaiThi">
+            <div class="sp-card-header"><h2 class="sp-card-title" id="ttBaiThi"><i class="bi bi-journal-text"></i> Bài thi</h2></div>
+            <div class="sp-card-body">
+                <dl class="sp-dl">
+                    <dt>Kỳ thi</dt><dd>@Model.TenLichThi</dd>
+                    <dt>Môn học</dt><dd>@Model.TenMonHoc</dd>
+                    <dt>Lượt thi</dt><dd>Lần @Model.LanThu</dd>
+                    <dt>Điểm trước</dt><dd class="tabular">@(Model.DiemTruoc?.ToString("0.##") ?? "—")</dd>
+                    <dt>Điểm sau</dt><dd class="tabular">@(xong ? Model.DiemSau?.ToString("0.##") ?? "—" : "Chờ kết quả")</dd>
+                </dl>
+            </div>
+            <div class="sp-card-footer d-grid gap-2">
+                <a asp-controller="KetQuaThi" asp-action="Bai" asp-route-id="@Model.LanThiId" class="btn btn-light btn-sm"><i class="bi bi-eye me-1"></i>Xem bài đã làm</a>
+                <a asp-controller="LichThi" asp-action="ChiTiet" asp-route-id="@Model.LichThiId" class="btn btn-light btn-sm"><i class="bi bi-info-circle me-1"></i>Chi tiết kỳ thi</a>
+            </div>
+        </section>
+    </div>
+</div>

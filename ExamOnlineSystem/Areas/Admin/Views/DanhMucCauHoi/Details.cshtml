@@ -1,6 +1,8 @@
 @using ExamOnlineSystem.Models.ViewModels
 @using ExamOnlineSystem.Utility
 @model DanhMucCauHoiDetailVM
+@inject ExamOnlineSystem.Business.Service.IService.IMucDoKhoService MucDoService
+@{ var mucDos = await MucDoService.LayDanhSachAsync(); }
 @{
     ViewData["Title"] = "Chi tiết danh mục " + Model.DanhMuc.TenDanhMuc;
     var dm = Model.DanhMuc;
@@ -139,9 +141,9 @@
                             var ch = Model.CauHois[i];
                             <tr>
                                 <td class="text-center">@(i + 1)</td>
-                                <td>@ch.NoiDung</td>
+                                <td>@ExamOnlineSystem.Utility.NoiDungCauHoi.ThanhChu(ch.NoiDung)</td>
                                 <td>@CauHoiLabel.TenLoaiCauHoi(ch.LoaiCauHoi)</td>
-                                <td>@CauHoiLabel.TenMucDo(ch.MucDo)</td>
+                                <td>@mucDos.Ten(ch.MucDo)</td>
                                 <td>@ch.DiemMacDinh</td>
                                 <td>@(ch.GiaoVien?.HoTen ?? "—")</td>
                             </tr>

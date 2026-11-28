@@ -2,6 +2,7 @@ using ExamOnlineSystem.Business.Service.IService;
 using ExamOnlineSystem.Data;
 using ExamOnlineSystem.Models;
 using ExamOnlineSystem.Models.ViewModels;
+using ExamOnlineSystem.Utility;
 using Microsoft.EntityFrameworkCore;
 
 namespace ExamOnlineSystem.Business.Service;
@@ -18,7 +19,7 @@ public class CauHoiService : ICauHoiService
     public async Task<List<CauHoiListItemVM>> GetAllCauHoiAsync()
     {
         // Chiếu thẳng sang VM để chỉ truy vấn các cột cần dùng; số đáp án đếm bằng truy vấn con
-        return await _context.CauHois
+        var ds = await _context.CauHois
             .OrderBy(c => c.DanhMucCauHoi.MonHoc!.TenMonHoc)
             .ThenBy(c => c.Id)
             .Select(c => new CauHoiListItemVM
@@ -37,6 +38,8 @@ public class CauHoiService : ICauHoiService
                 CoHinhAnh = c.HinhAnh != null
             })
             .ToListAsync();
+        ds.ForEach(c => c.NoiDung = NoiDungCauHoi.ThanhChu(c.NoiDung));
+        return ds;
     }
 
     public async Task<CauHoi> CreateCauHoiAsync(CauHoi cauHoi, IEnumerable<DapAn> dapAns)
@@ -73,7 +76,7 @@ public class CauHoiService : ICauHoiService
 
     public async Task<List<DapAnListItemVM>> GetAllDapAnAsync()
     {
-        return await _context.DapAns
+        var ds = await _context.DapAns
             .OrderBy(d => d.CauHoi.DanhMucCauHoi.MonHoc!.TenMonHoc)
             .ThenBy(d => d.CauHoiId)
             .ThenBy(d => d.ThuTu)
@@ -91,11 +94,13 @@ public class CauHoiService : ICauHoiService
                 TenGiaoVien = d.CauHoi.GiaoVien.HoTen
             })
             .ToListAsync();
+        ds.ForEach(d => d.NoiDungCauHoi = NoiDungCauHoi.ThanhChu(d.NoiDungCauHoi));
+        return ds;
     }
 
     public async Task<List<CauHoiLuaChonVM>> GetCauHoiTracNghiemAsync(int? giaoVienId)
     {
-        return await _context.CauHois
+        var ds = await _context.CauHois
             .Where(c => c.LoaiCauHoi == 1 && (giaoVienId == null || c.GiaoVienId == giaoVienId))
             .OrderBy(c => c.DanhMucCauHoi.MonHoc!.TenMonHoc)
             .ThenBy(c => c.Id)
@@ -107,6 +112,8 @@ public class CauHoiService : ICauHoiService
                 SoDapAn = _context.DapAns.Count(d => d.CauHoiId == c.Id)
             })
             .ToListAsync();
+        ds.ForEach(c => c.NoiDung = NoiDungCauHoi.ThanhChu(c.NoiDung));
+        return ds;
     }
 
     public async Task<DapAn> AddDapAnAsync(DapAn dapAn)

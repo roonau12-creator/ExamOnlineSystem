@@ -39,7 +39,7 @@ public class CauTrongDeVM
     public bool DaTronDapAn { get; set; }
 
     // Đáp án đúng theo nhãn của đề, vd "C" hoặc "A, C"
-    public string DapAnDung => LoaiCauHoi != 1
+    public string DapAnDung => LoaiCauHoi == 2
         ? "Tự luận"
         : string.Join(", ", DapAns.Select((d, i) => (d, i)).Where(x => x.d.DapAnDung).Select(x => ThuTuDapAnHelper.Nhan(x.i)));
 }

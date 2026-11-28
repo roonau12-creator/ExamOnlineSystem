@@ -1,0 +1,65 @@
+@using ExamOnlineSystem.Models.ViewModels
+@model List<DonPhucKhaoItemVM>
+@{
+    ViewData["Title"] = "Phúc khảo";
+    var trangThai = ViewData["TrangThai"] as int?;
+    var cuaToi = ViewData["CuaToi"] as bool? == true;
+    var canToi = ViewData["CanToi"] as HashSet<int> ?? new();
+    var dem = ViewData["Dem"] as Dictionary<int, int> ?? new();
+    int[] thuTu = { PhucKhao.ChoXuLy, PhucKhao.DaTiepNhan, PhucKhao.ChoPheDuyet, PhucKhao.ChapNhan, PhucKhao.TuChoi };
+}
+<h3 class="text-black-50 mb-1"><i class="bi bi-chat-square-text"></i> Đơn phúc khảo</h3>
+<p class="text-muted">Giám khảo tiếp nhận → chấm lại và gửi đề xuất → người phụ trách hoặc quản lý phê duyệt. Điểm chỉ đổi khi được phê duyệt.</p>
+
+<div class="d-flex flex-wrap gap-2 mb-3">
+    <a asp-action="Index" class="btn btn-sm @(trangThai == null && !cuaToi ? "btn-primary" : "btn-outline-primary")">Tất cả (@dem.Values.Sum())</a>
+    <a asp-action="Index" asp-route-cuaToi="true" class="btn btn-sm @(cuaToi ? "btn-danger" : "btn-outline-danger")">Cần tôi xử lý (@canToi.Count)</a>
+    @foreach (var t in thuTu)
+    {
+        <a asp-action="Index" asp-route-trangThai="@t" class="btn btn-sm @(trangThai == t ? "btn-secondary" : "btn-outline-secondary")">
+            @PhucKhao.TenTrangThai(t) (@dem.GetValueOrDefault(t))
+        </a>
+    }
+</div>
+
+<div class="table-responsive">
+    <table class="table table-bordered table-hover align-middle">
+        <thead>
+            <tr>
+                <th class="bg-primary text-white-50">Sinh viên</th>
+                <th class="bg-primary text-white-50">Môn / lịch thi</th>
+                <th class="bg-primary text-white-50 text-center">Lượt</th>
+                <th class="bg-primary text-white-50">Ngày gửi</th>
+                <th class="bg-primary text-white-50">Trạng thái</th>
+                <th class="bg-primary text-white-50">Người xử lý</th>
+                <th class="bg-primary text-white-50 text-center">Điểm</th>
+                <th class="bg-primary text-white-50"></th>
+            </tr>
+        </thead>
+        <tbody>
+            @if (Model.Count == 0)
+            {
+                <tr><td colspan="8" class="text-center text-muted py-4">Không có đơn phúc khảo nào.</td></tr>
+            }
+            @foreach (var d in Model)
+            {
+                <tr>
+                    <td><div class="fw-semibold">@d.HoTen</div><div class="small text-muted">@d.MaSinhVien</div></td>
+                    <td><div>@d.TenMonHoc</div><div class="small text-muted">@d.TenLichThi</div></td>
+                    <td class="text-center">@d.LanThu</td>
+                    <td class="text-nowrap">@d.NgayGui.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td>
+                    <td><span class="badge text-bg-@PhucKhao.Mau(d.TrangThai)">@PhucKhao.TenTrangThai(d.TrangThai)</span></td>
+                    <td>@(d.TenNguoiTiepNhan ?? "—")</td>
+                    <td class="text-center text-nowrap">
+                        @(PhucKhao.DangMo(d.TrangThai) ? "—" : $"{d.DiemTruoc:0.##} → {d.DiemSau:0.##}")
+                    </td>
+                    <td class="text-center text-nowrap">
+                        <a asp-action="Xem" asp-route-id="@d.Id" class="btn btn-sm @(canToi.Contains(d.Id) ? "btn-primary" : "btn-outline-secondary")">
+                            @(canToi.Contains(d.Id) ? "Xử lý" : "Xem")
+                        </a>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>

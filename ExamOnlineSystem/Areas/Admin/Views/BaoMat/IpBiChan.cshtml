@@ -1,0 +1,98 @@
+@using ExamOnlineSystem.Models.ViewModels
+@model IpBiChanTrangVM
+@{
+    ViewData["Title"] = "Danh sách IP bị chặn";
+}
+
+<style>
+    .bm-bang { font-variant-numeric: tabular-nums; }
+    .bm-dai { word-break: break-word; }
+</style>
+
+<h3 class="text-black-50 mb-3"><i class="bi bi-slash-circle"></i> Danh sách IP bị chặn</h3>
+
+<div class="card shadow-sm mb-3">
+    <div class="card-body">
+        <h5 class="card-title mb-1">Chặn IP</h5>
+        <p class="small text-muted">
+            IP bị chặn không mở được bất kỳ trang nào. Nhiều người dùng chung một mạng sẽ bị chặn cùng lúc,
+            kể cả sinh viên đang làm bài. IP bạn đang dùng là <code>@Model.IpCuaBan</code>.
+        </p>
+        <form asp-action="Chan" method="post" class="row g-2 align-items-end"
+              data-hoi="Chặn địa chỉ IP này?" data-nut="Chặn">
+            <div class="col-sm-6 col-lg-3">
+                <label for="ip" class="form-label small mb-1">Địa chỉ IP</label>
+                <input type="text" id="ip" name="ip" value="@Model.DiaChiIp" class="form-control" required
+                       maxlength="64" placeholder="vd: 203.0.113.5"/>
+            </div>
+            <div class="col-sm-6 col-lg-4">
+                <label for="lyDo" class="form-label small mb-1">Lý do</label>
+                <input type="text" id="lyDo" name="lyDo" class="form-control" maxlength="500"/>
+            </div>
+            <div class="col-sm-6 col-lg-3">
+                <label for="soGio" class="form-label small mb-1">Thời hạn</label>
+                <select id="soGio" name="soGio" class="form-select">
+                    @foreach (var t in IpBiChanTrangVM.ThoiHan)
+                    {
+                        <option value="@t.SoGio" selected="@(t.SoGio == 24)">@t.Ten</option>
+                    }
+                </select>
+            </div>
+            <div class="col-sm-6 col-lg-2">
+                <button type="submit" class="btn btn-danger w-100"><i class="bi bi-slash-circle"></i> Chặn</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card shadow-sm">
+    <div class="card-body">
+        <div class="table-responsive">
+            <table class="table table-sm table-hover align-middle bm-bang" data-ten="địa chỉ IP" style="width:100%">
+                <thead class="table-light">
+                <tr>
+                    <th>Địa chỉ IP</th>
+                    <th>Lý do</th>
+                    <th>Chặn lúc</th>
+                    <th>Người chặn</th>
+                    <th>Hết hạn</th>
+                    <th>Trạng thái</th>
+                    <th>Thao tác</th>
+                </tr>
+                </thead>
+                <tbody>
+                @foreach (var x in Model.DanhSach)
+                {
+                    var conHieuLuc = x.HetHanLuc == null || x.HetHanLuc > Model.CapNhatLuc;
+                    <tr>
+                        <td><code>@x.IpAddress</code></td>
+                        <td class="bm-dai">@x.LyDo</td>
+                        <td data-order="@x.ChanLuc.Ticks">@x.ChanLuc.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td>
+                        <td>@x.NguoiChan</td>
+                        <td data-order="@(x.HetHanLuc?.Ticks ?? long.MaxValue)">
+                            @(x.HetHanLuc?.ToLocalTime().ToString("dd/MM/yyyy HH:mm") ?? "Không")
+                        </td>
+                        <td>
+                            <span class="badge @(conHieuLuc ? "text-bg-danger" : "text-bg-secondary")">
+                                @(conHieuLuc ? "Đang chặn" : "Đã hết hạn")
+                            </span>
+                        </td>
+                        <td>
+                            <form asp-action="GoChan" asp-route-id="@x.Id" method="post"
+                                  data-hoi="Gỡ chặn IP @x.IpAddress?" data-nut="Gỡ chặn">
+                                <button type="submit" class="btn btn-sm btn-outline-success text-nowrap">
+                                    <i class="bi bi-check-circle"></i> Gỡ chặn
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/baomat.js" asp-append-version="true"></script>
+}

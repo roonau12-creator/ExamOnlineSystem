@@ -1,0 +1,21 @@
+@model LichJsonVM
+@{
+    var now = DateTime.UtcNow;
+    var duLieu = Model.LichThis.Select(l =>
+    {
+        var bd = l.ThoiGianBatDau.ToLocalTime();
+        return new
+        {
+            id = l.LichThiId,
+            ten = l.TenLichThi,
+            mon = l.TenMonHoc,
+            ngay = bd.ToString("yyyy-MM-dd"),
+            gio = bd.ToString("HH:mm"),
+            ketThuc = l.ThoiGianKetThuc.ToLocalTime().ToString("HH:mm"),
+            trangThai = HienThiCong.Ma(HienThiCong.TrangThai(l, now)),
+            url = Url.Action("ChiTiet", "LichThi", new { id = l.LichThiId })
+        };
+    });
+}
+@* Dữ liệu lịch tháng: JSON thuần, không chạy như script. JsonSerializer mặc định mã hóa <, >, & nên không thoát được khỏi thẻ script *@
+<script type="application/json" id="@Model.Id">@Html.Raw(System.Text.Json.JsonSerializer.Serialize(duLieu))</script>

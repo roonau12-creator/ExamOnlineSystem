@@ -11,7 +11,7 @@ using Microsoft.AspNetCore.Mvc.Rendering;
 namespace ExamOnlineSystem.Areas.Admin.Controllers;
 
 [Area("Admin")]
-[Authorize(Roles = SD.Role_Admin + "," + SD.Role_Teacher)]
+[Authorize(Policy = Quyen.SinhVienQuanLy)]
 public class SinhVienController : Controller
 {
     private readonly ISinhVienService _sinhVienService;
@@ -43,7 +43,7 @@ public class SinhVienController : Controller
             return NotFound();
         }
 
-        var vm = await _sinhVienService.GetSinhVienDetailAsync(id.Value);
+        var vm = await _sinhVienService.GetSinhVienDetailAsync(id.Value, choSinhVien: false);
         if (vm == null)
         {
             return NotFound();
@@ -128,12 +128,20 @@ public class SinhVienController : Controller
 
         await KiemTraForm(vm, excludeId: id);
 
+        // Ô mật khẩu chỉ hiện với quản trị viên; vẫn phải chặn ở server (giảng viên cũng vào được trang này)
+        var doiMatKhau = !string.IsNullOrWhiteSpace(vm.MatKhauMoi);
+        if (doiMatKhau && !User.IsInRole(SD.Role_Admin))
+        {
+            ModelState.AddModelError(string.Empty, "Chỉ quản trị viên được đặt lại mật khẩu sinh viên");
+        }
+
         if (ModelState.IsValid)
         {
             var (success, errors) = await _sinhVienService.UpdateSinhVienAsync(vm);
             if (success)
             {
-                TempData["success"] = $"Đã cập nhật sinh viên {vm.HoTen.Trim()}";
+                TempData["success"] = $"Đã cập nhật sinh viên {vm.HoTen.Trim()}" +
+                                      (doiMatKhau ? " và đặt lại mật khẩu" : "");
                 return RedirectToAction(nameof(Index));
             }
 
@@ -143,6 +151,7 @@ public class SinhVienController : Controller
             }
         }
 
+        vm.MatKhauMoi = null; // không trả lại mật khẩu về form
         await LoadLopList(vm.LopId);
         return View(vm);
     }

@@ -1,0 +1,45 @@
+@using ExamOnlineSystem.Models.ViewModels
+@model KyThiFormVM
+@{
+    var soCa = ViewData["SoCaThi"] as int? ?? 0;
+    var monHocs = ViewData["MonHocList"] as SelectList;
+}
+<div asp-validation-summary="ModelOnly" class="text-danger"></div>
+
+<div class="card shadow-sm">
+    <div class="card-header bg-primary text-white"><h5 class="mb-0">Thông tin kỳ thi</h5></div>
+    <div class="card-body">
+        <div class="row g-3">
+            <div class="col-lg-7">
+                <label asp-for="TenKyThi" class="form-label"></label>
+                <input asp-for="TenKyThi" class="form-control" placeholder="vd: Thi cuối kỳ Cơ sở dữ liệu – HK1" />
+                <span asp-validation-for="TenKyThi" class="text-danger"></span>
+            </div>
+            <div class="col-lg-5">
+                <label asp-for="MonHocId" class="form-label"></label>
+                <select asp-for="MonHocId" asp-items="monHocs" class="form-select" disabled="@(soCa > 0)">
+                    <option value="0">-- Chọn môn thi --</option>
+                </select>
+                @if (soCa > 0)
+                {
+                    <input type="hidden" asp-for="MonHocId" />
+                    <div class="form-text">Đã có ca thi nên không đổi được môn.</div>
+                }
+                <span asp-validation-for="MonHocId" class="text-danger"></span>
+            </div>
+            <div class="col-12">
+                <label asp-for="MoTa" class="form-label"></label>
+                <textarea asp-for="MoTa" class="form-control" rows="2" placeholder="Không bắt buộc"></textarea>
+                <span asp-validation-for="MoTa" class="text-danger"></span>
+            </div>
+        </div>
+    </div>
+</div>
+
+@{
+    ViewData["Khoa"] = false;
+    ViewData["GhiChuCauHinh"] = soCa > 0
+        ? "Thay đổi ở đây được áp dụng cho các ca chưa diễn ra. Ca đang hoặc đã diễn ra giữ nguyên."
+        : "Quy tắc này áp dụng cho mọi ca thi của kỳ thi. Mật khẩu vào thi đặt riêng ở từng ca.";
+}
+<partial name="~/Areas/Admin/Views/LichThi/_CauHinhThi.cshtml" model="Model" view-data="ViewData" />

@@ -1,6 +1,6 @@
 // Form Thêm / Sửa câu hỏi:
 //  - Dropdown danh mục chỉ hiện các danh mục thuộc môn học đang chọn
-//  - Ẩn/hiện phần đáp án theo loại câu hỏi (chỉ trắc nghiệm mới có đáp án)
+//  - Ẩn/hiện phần đáp án theo loại câu hỏi (trắc nghiệm: danh sách đáp án; đúng/sai: chọn Đúng hoặc Sai)
 //  - Thêm/xóa dòng đáp án, đánh lại chỉ số name="DapAns[i]..." để model binding đúng
 $(function () {
     var $form = $("#frmCauHoi");
@@ -37,6 +37,57 @@ $(function () {
     $monHoc.on("change", locDanhMuc);
     locDanhMuc();
 
+    // ===== Soạn nội dung câu hỏi bằng Quill =====
+    var DAU_HTML = "<!--ql-->"; // phải khớp với NoiDungCauHoi.DauHtml
+    var $noiDung = $("#NoiDung");
+    var soanThao = null;
+
+    function noiDungRong() {
+        return $.trim(soanThao.getText()) === "";
+    }
+
+    if (window.Quill && $noiDung.length) {
+        $("#khungSoanNoiDung").removeClass("d-none");
+        var htmlBanDau = $("#editorNoiDung").html();
+        $("#editorNoiDung").empty();
+        soanThao = new Quill("#editorNoiDung", {
+            theme: "snow",
+            placeholder: "Nhập nội dung câu hỏi",
+            // Không cho chèn ảnh/liên kết: ảnh minh họa dùng ô tải ảnh riêng
+            formats: ["bold", "italic", "underline", "strike", "script", "color", "background",
+                      "list", "indent", "align", "blockquote", "code", "code-block"],
+            modules: {
+                toolbar: [
+                    ["bold", "italic", "underline", "strike"],
+                    [{ script: "sub" }, { script: "super" }],
+                    [{ color: [] }, { background: [] }],
+                    [{ list: "ordered" }, { list: "bullet" }, { indent: "-1" }, { indent: "+1" }],
+                    [{ align: [] }],
+                    ["blockquote", "code", "code-block"],
+                    ["clean"]
+                ],
+                // Kéo thả / dán file ảnh
+                uploader: {
+                    handler: function () {
+                        toastr.info("Không chèn ảnh vào nội dung. Hãy dùng mục \"Ảnh minh họa\" bên dưới.");
+                    }
+                }
+            }
+        });
+        // Gán thẳng HTML đã lưu để giữ nguyên khoảng trắng (đọc qua bộ chuyển đổi của Quill có thể gộp mất)
+        soanThao.root.innerHTML = htmlBanDau;
+        soanThao.update("silent");
+        soanThao.history.clear();
+        $noiDung.addClass("d-none");
+
+        $("label[for='NoiDung']").on("click", function () { soanThao.focus(); });
+
+        // Chỉ ghi vào textarea khi người dùng có sửa; không sửa thì gửi nguyên giá trị đã lưu
+        soanThao.on("text-change", function () {
+            $noiDung.val(noiDungRong() ? "" : DAU_HTML + soanThao.root.innerHTML);
+        });
+    }
+
     // ===== Đáp án =====
     var $khung = $("#khungDapAn");
     var $ds = $("#dsDapAn");
@@ -65,12 +116,14 @@ $(function () {
         danhLaiChiSo();
     });
 
-    // Câu tự luận: ẩn và không gửi đáp án
+    // Phần không dùng thì ẩn và không gửi lên
     var $loai = $("#LoaiCauHoi");
     function capNhatTheoLoai() {
         var tracNghiem = $loai.val() === "1";
         $khung.toggle(tracNghiem);
         $khung.find("input, button").prop("disabled", !tracNghiem);
+        var dungSai = $loai.val() === "3";
+        $("#khungDungSai").toggleClass("d-none", !dungSai).find("input").prop("disabled", !dungSai);
         if (tracNghiem) {
             danhLaiChiSo();
         }
@@ -79,6 +132,17 @@ $(function () {
 
     // Kiểm tra nhanh phía trình duyệt (server vẫn kiểm tra lại)
     $form.on("submit", function (e) {
+        if (soanThao && noiDungRong()) {
+            e.preventDefault();
+            toastr.error("Vui lòng nhập nội dung câu hỏi");
+            soanThao.focus();
+            return;
+        }
+        if ($loai.val() === "3" && $("#khungDungSai input:checked").length === 0) {
+            e.preventDefault();
+            toastr.error("Vui lòng chọn đáp án đúng là Đúng hay Sai");
+            return;
+        }
         if ($loai.val() !== "1") {
             return;
         }

@@ -8,7 +8,9 @@ public interface ILamBaiService
 {
     // Mở lượt làm bài: kiểm tra lại điều kiện vào thi, tiếp tục lượt đang làm dở hoặc tạo lượt mới
     // (sao chép đề thành câu hỏi / đáp án của lần thi). Trả về Id lần thi khi thành công.
-    Task<(bool Success, string Message, int LanThiId)> BatDauAsync(int sinhVienId, int lichThiId);
+    // SaiMatKhau = true khi bị từ chối vì sai mật khẩu vào thi (nơi gọi dùng để giới hạn số lần thử)
+    Task<(bool Success, string Message, int LanThiId, bool SaiMatKhau)> BatDauAsync(int sinhVienId, int lichThiId,
+        string? matKhau, bool dongY, bool dongYCamera = false);
 
     // Dữ liệu trang làm bài (không chứa đáp án đúng). Hết giờ thì tự nộp trước khi trả về.
     // null = lần thi không thuộc sinh viên này hoặc không tồn tại.
@@ -25,11 +27,33 @@ public interface ILamBaiService
 
     // Đình chỉ lượt thi vì sinh viên mở / chuyển sang tab khác: khóa bài (trạng thái "Đình chỉ"),
     // chấm phần đã lưu và không cho vào thi lại.
-    Task<(bool Success, string Message)> DinhChiAsync(int sinhVienId, int lanThiId);
+    // Ghi một lần rời trang làm bài theo quy tắc của kỳ thi; DinhChi = true khi lượt thi vừa bị khóa
+    Task<(bool Success, string Message, bool DinhChi, int ConLai)> GhiNhanRoiTabAsync(int sinhVienId, int lanThiId);
+
+    // Các lượt thi còn mở nhưng đã quá giờ phải nộp (của mọi sinh viên, cho tác vụ nền)
+    Task<List<int>> GetBaiHetGioAsync();
+
+    // Nộp và chấm một lượt thi nếu đã quá giờ; false nếu chưa hết giờ hoặc đã đóng
+    Task<bool> DongBaiHetGioAsync(int lanThiId);
 
     // Kết quả ngay sau khi nộp; null nếu lần thi không thuộc sinh viên hoặc chưa nộp
     Task<KetQuaLamBaiVM?> GetKetQuaAsync(int sinhVienId, int lanThiId);
 
     // Tên file ảnh minh họa của một câu trong lần thi của chính sinh viên (null = không có)
     Task<string?> GetTenFileHinhAnhAsync(int sinhVienId, int cauHoiLanThiId);
+
+    // ===== Thao tác của giám thị trên một lượt thi (nơi gọi kiểm tra quyền trước) =====
+    // nguoi = tên người thao tác, được ghi vào nhật ký của lượt thi
+
+    // Gửi lời nhắc: thí sinh thấy trên trang làm bài ở tín hiệu kế tiếp
+    Task<(bool Success, string Message)> CanhBaoAsync(int lanThiId, string? noiDung, string nguoi);
+
+    // Khóa bài ngay, chấm phần đã lưu, không cho thi tiếp
+    Task<(bool Success, string Message)> DinhChiAsync(int lanThiId, string? lyDo, string nguoi);
+
+    // Hủy đình chỉ để thí sinh làm tiếp đúng lượt đó, kèm số phút bù
+    Task<(bool Success, string Message)> ChoThiTiepAsync(int lanThiId, int phutThem, string? lyDo, string nguoi);
+
+    // Cộng thêm giờ cho lượt đang làm
+    Task<(bool Success, string Message)> CongGioAsync(int lanThiId, int phutThem, string? lyDo, string nguoi);
 }

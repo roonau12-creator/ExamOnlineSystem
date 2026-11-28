@@ -1,0 +1,96 @@
+@model SinhVienDetailVM
+@{
+    ViewData["Title"] = "Kỳ thi có thể tham gia";
+    ViewData["Nav"] = "cothethi";
+    ViewData["Breadcrumb"] = new[] { new MucDuongDan("Kỳ thi có thể tham gia") };
+    var now = DateTime.UtcNow;
+    var dangMo = Model.LichThis.Count(l => HienThiCong.VaoThiDuoc(l, now));
+    var giayToiLanMo = (int)Math.Ceiling(Model.LichThis.Where(l => l.ThoiGianBatDau > now)
+        .Select(l => (l.ThoiGianBatDau - now).TotalSeconds).DefaultIfEmpty(-1).Min());
+}
+
+<div class="sp-card mb-3">
+    <div class="sp-card-body d-flex flex-wrap gap-3 align-items-center">
+        <span class="sp-stat-icon sp-tone-blue"><i class="bi bi-info-circle"></i></span>
+        <div class="flex-grow-1 small text-muted" style="min-width:240px">
+            Đây là các kỳ thi bạn <strong class="text-body">có tên trong danh sách dự thi</strong> và còn tham gia được.
+            Danh sách dự thi do phòng đào tạo và giảng viên xếp theo lớp học phần, nên bạn không cần tự đăng ký.
+            Nút <strong class="text-body">Vào thi</strong> chỉ mở trong khung giờ thi, và máy chủ kiểm tra lại mọi điều kiện khi bạn bắt đầu làm bài.
+        </div>
+        <div class="text-nowrap">
+            <span class="sp-badge sp-badge-live">@dangMo đang mở</span>
+            <span class="sp-badge sp-badge-upcoming ms-1">@(Model.LichThis.Count - dangMo) sắp diễn ra</span>
+        </div>
+    </div>
+</div>
+
+@if (Model.LichThis.Count == 0)
+{
+    <div class="sp-card">
+        <partial name="_TrangThaiRong" model='new TrangThaiRongVM("bi-journal-x", "Hiện chưa có kỳ thi nào", "Khi bạn được xếp vào một kỳ thi, kỳ thi đó sẽ hiện tại đây. Xem lại các kỳ thi đã qua ở trang Lịch thi.")' />
+    </div>
+}
+
+<div class="row g-3">
+    @foreach (var l in Model.LichThis)
+    {
+        var t = HienThiCong.TrangThai(l, now);
+        var bd = l.ThoiGianBatDau.ToLocalTime();
+        var vaoThi = HienThiCong.VaoThiDuoc(l, now);
+        var chiTiet = HienThiCong.ChiTietJson(l, now, Url.Action("ChiTiet", new { id = l.LichThiId })!, Url.Action("XacNhan", new { id = l.LichThiId })!);
+        <div class="col-md-6 col-xxl-4">
+            <article class="sp-card sp-hover sp-exam-card" aria-labelledby="ky-@l.LichThiId">
+                <div class="sp-card-body">
+                    <div class="d-flex justify-content-between align-items-center gap-2">
+                        <span class="sp-code">@l.MaLichThi</span>
+                        <span class="@HienThiCong.LopBadge(t)">@HienThiCong.Ten(t)</span>
+                    </div>
+                    <h3 id="ky-@l.LichThiId">@l.TenLichThi</h3>
+                    <div class="small fw-medium text-primary mb-2"><i class="bi bi-book me-1"></i>@l.TenMonHoc <span class="text-muted">(@l.MaMonHoc)</span></div>
+                    <p class="desc mb-0">@(string.IsNullOrWhiteSpace(l.GhiChu) ? $"Đề {l.TenDeThi}, hình thức {HienThiCong.TenLoaiDe(l.LoaiDeThi).ToLower()}. Giảng viên phụ trách: {l.GiaoVien}." : l.GhiChu)</p>
+
+                    <div class="sp-exam-facts">
+                        <div><i class="bi bi-calendar3"></i><span><strong>@bd.ToString("dd/MM/yyyy")</strong></span></div>
+                        <div><i class="bi bi-clock"></i><span><strong>@bd.ToString("HH:mm")</strong> – @l.DongLuc.ToLocalTime().ToString("HH:mm")</span></div>
+                        <div><i class="bi bi-hourglass-split"></i><span><strong>@l.ThoiLuong</strong> phút</span></div>
+                        <div><i class="bi bi-list-ol"></i><span><strong>@l.SoCauHoi</strong> câu hỏi</span></div>
+                        <div><i class="bi bi-123"></i><span>Tổng <strong>@l.TongDiem.ToString("0.##")</strong> điểm</span></div>
+                        <div><i class="bi bi-trophy"></i><span>Đạt từ <strong>@l.DiemDat.ToString("0.##")</strong>/10</span></div>
+                        <div><i class="bi bi-arrow-repeat"></i><span><strong>@l.SoLuotDaDong/@l.SoLanThiToiDa</strong> lượt đã dùng</span></div>
+                        <div><i class="bi bi-person-check"></i><span class="text-success fw-semibold">Đã có tên dự thi</span></div>
+                    </div>
+                </div>
+                <div class="sp-card-footer d-flex flex-wrap gap-2 align-items-center">
+                    <button type="button" class="btn btn-light btn-sm" data-sp-detail="#mdChiTietLich" data-id="@l.LichThiId" data-detail="@System.Text.Json.JsonSerializer.Serialize(chiTiet)">
+                        <i class="bi bi-eye me-1"></i>Chi tiết
+                    </button>
+                    <a asp-action="XacNhan" asp-route-id="@l.LichThiId" class="btn btn-outline-primary btn-sm"><i class="bi bi-list-check me-1"></i>Quy định &amp; kiểm tra</a>
+                    @if (vaoThi)
+                    {
+                        <a asp-action="XacNhan" asp-route-id="@l.LichThiId" class="btn btn-primary btn-sm ms-auto">
+                            <i class="bi bi-play-fill"></i> @(l.TrangThai == 1 ? "Tiếp tục làm bài" : l.SoLuotDaDong > 0 ? "Thi lại" : "Vào thi")
+                        </a>
+                    }
+                    else
+                    {
+                        <button type="button" class="btn btn-primary btn-sm ms-auto" disabled title="Chỉ vào thi được trong khung giờ thi">
+                            <i class="bi bi-lock me-1"></i>Mở lúc @bd.ToString(bd.Date == DateTime.Now.Date ? "HH:mm" : "HH:mm dd/MM")
+                        </button>
+                    }
+                </div>
+            </article>
+        </div>
+    }
+</div>
+
+<partial name="_ChiTietLichModal" model='new ChiTietLichModalVM("mdChiTietLich")' />
+
+@section Scripts {
+    <script>
+        // Tải lại khi kỳ thi gần nhất mở (trong vòng 3 giờ) để nút "Vào thi" bật đúng lúc
+        (function () {
+            var giay = @giayToiLanMo;
+            if (giay > 0 && giay < 10800) { setTimeout(function () { location.reload(); }, giay * 1000 + 1500); }
+        })();
+    </script>
+}

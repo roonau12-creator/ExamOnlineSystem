@@ -1,11 +1,12 @@
 using ExamOnlineSystem.Business.Service.IService;
 using ExamOnlineSystem.Data;
+using ExamOnlineSystem.Models;
 using ExamOnlineSystem.Models.ViewModels;
 using Microsoft.EntityFrameworkCore;
 
 namespace ExamOnlineSystem.Business.Service;
 
-public class KetQuaThiService : IKetQuaThiService
+public partial class KetQuaThiService : IKetQuaThiService
 {
     private readonly ApplicationDbContext _context;
 
@@ -50,7 +51,8 @@ public class KetQuaThiService : IKetQuaThiService
                 TenLop = x.SinhVien!.Lop!.TenLop,
                 Email = x.SinhVien!.Email,
                 TrangThai = x.TrangThai,
-                TongDiem = x.LichThi!.DeThi!.TongDiem,
+                TongDiem = x.LichThi!.TongDiemRieng ?? x.LichThi!.DeThi!.TongDiem,
+                DiemDat = x.LichThi!.DiemDat,
                 // Thời gian / điểm lấy ở SinhVienDuThi; chưa có thì lấy theo lần thi gần nhất
                 ThoiGianBatDau = x.ThoiGianBatDau ?? _context.LanThis
                     .Where(l => l.SinhVienDuThiId == x.Id)
@@ -68,9 +70,12 @@ public class KetQuaThiService : IKetQuaThiService
                     .Select(l => l.Diem)
                     .FirstOrDefault(),
                 SoLanThi = _context.LanThis.Count(l => l.SinhVienDuThiId == x.Id),
+                // Bài mở từ bảng kết quả: lượt đang làm nếu có, không thì lượt điểm cao nhất (điểm chính thức)
                 LanThiId = _context.LanThis
                     .Where(l => l.SinhVienDuThiId == x.Id)
-                    .OrderByDescending(l => l.LanThu)
+                    .OrderByDescending(l => l.TrangThai == 0)
+                    .ThenByDescending(l => l.Diem)
+                    .ThenByDescending(l => l.LanThu)
                     .Select(l => (int?)l.Id)
                     .FirstOrDefault()
             })
@@ -88,7 +93,7 @@ public class KetQuaThiService : IKetQuaThiService
         return new KetQuaThiChiTietVM
         {
             TongHop = tongHop,
-            TrangThai = TrangThaiLichThi.Tinh(tongHop.ThoiGianBatDau, tongHop.ThoiGianKetThuc, DateTime.UtcNow),
+            TrangThai = TrangThaiLichThi.Tinh(tongHop.ThoiGianBatDau, tongHop.ThoiGianKetThuc, DateTime.UtcNow, tongHop.TinhTrang),
             SinhViens = sinhViens,
             PhanBo = TinhPhanBo(sinhViens)
         };
@@ -105,7 +110,8 @@ public class KetQuaThiService : IKetQuaThiService
                 TrangThai = l.TrangThai,
                 ThoiGianBatDau = l.ThoiGianBatDau,
                 ThoiGianNopBai = l.ThoiGianNopBai,
-                Diem = l.Diem ?? l.SinhVienDuThi!.Diem,
+                Diem = l.Diem ?? (l.SinhVienDuThi!.LichThi!.SoLanThiToiDa == 1 ? l.SinhVienDuThi!.Diem : null),
+                SoLanRoiTab = l.SoLanRoiTab,
                 SinhVienDuThiId = l.SinhVienDuThiId,
                 MaSinhVien = l.SinhVienDuThi!.SinhVien!.MaSinhVien,
                 HoTen = l.SinhVienDuThi!.SinhVien!.HoTen,
@@ -117,8 +123,8 @@ public class KetQuaThiService : IKetQuaThiService
                 MaDeThi = l.SinhVienDuThi!.LichThi!.DeThi!.MaDeThi,
                 TenDeThi = l.SinhVienDuThi!.LichThi!.DeThi!.TenDeThi,
                 TenMonHoc = l.SinhVienDuThi!.LichThi!.DeThi!.MonHoc.TenMonHoc,
-                ThoiLuong = l.SinhVienDuThi!.LichThi!.DeThi!.ThoiLuong,
-                TongDiem = l.SinhVienDuThi!.LichThi!.DeThi!.TongDiem
+                ThoiLuong = l.SinhVienDuThi!.LichThi!.ThoiLuongRieng ?? l.SinhVienDuThi!.LichThi!.DeThi!.ThoiLuong,
+                TongDiem = l.SinhVienDuThi!.LichThi!.TongDiemRieng ?? l.SinhVienDuThi!.LichThi!.DeThi!.TongDiem
             })
             .AsNoTracking()
             .FirstOrDefaultAsync();
@@ -131,6 +137,12 @@ public class KetQuaThiService : IKetQuaThiService
         if (bai.ThoiGianNopBai.HasValue)
             bai.ThoiGianNopBai = DateTime.SpecifyKind(bai.ThoiGianNopBai.Value, DateTimeKind.Utc);
 
+        bai.CacLuot = await _context.LanThis
+            .Where(l => l.SinhVienDuThiId == bai.SinhVienDuThiId)
+            .OrderBy(l => l.LanThu)
+            .Select(l => new LuotThiKhacVM { LanThiId = l.Id, LanThu = l.LanThu, Diem = l.Diem })
+            .ToListAsync();
+
         // Mỗi câu hỏi có nhiều nhất một bài làm trong cùng lần thi (chỉ mục duy nhất LanThiId + CauHoiLanThiId)
         bai.CauHois = await _context.CauHoiLanThis
             .Where(c => c.LanThiId == lanThiId)
@@ -142,6 +154,8 @@ public class KetQuaThiService : IKetQuaThiService
                 NoiDung = c.NoiDung,
                 LoaiCauHoi = c.LoaiCauHoi,
                 DiemToiDa = c.Diem,
+                CoHinhAnh = c.CauHoiGoc!.HinhAnh != null,
+                GiaiThich = c.CauHoiGoc!.GiaiThich,
                 NoiDungTraLoi = _context.BaiLams
                     .Where(b => b.CauHoiLanThiId == c.Id)
                     .Select(b => b.NoiDungTraLoi)
@@ -178,6 +192,7 @@ public class KetQuaThiService : IKetQuaThiService
     // Phần đầu của một dòng kết quả (thông tin lịch thi / đề thi), chưa gồm thống kê điểm
     private IQueryable<KetQuaThiListItemVM> TruyVanTongHop() =>
         _context.LichThis
+            .Where(l => l.TinhTrang != TinhTrangLichThi.Nhap)
             .OrderByDescending(l => l.ThoiGianBatDau)
             .Select(l => new KetQuaThiListItemVM
             {
@@ -187,10 +202,12 @@ public class KetQuaThiService : IKetQuaThiService
                 MaDeThi = l.DeThi!.MaDeThi,
                 TenDeThi = l.DeThi!.TenDeThi,
                 TenMonHoc = l.DeThi!.MonHoc.TenMonHoc,
-                ThoiLuong = l.DeThi!.ThoiLuong,
-                TongDiem = l.DeThi!.TongDiem,
+                ThoiLuong = l.ThoiLuongRieng ?? l.DeThi!.ThoiLuong,
+                TongDiem = l.TongDiemRieng ?? l.DeThi!.TongDiem,
+                DiemDat = l.DiemDat,
                 ThoiGianBatDau = l.ThoiGianBatDau,
                 ThoiGianKetThuc = l.ThoiGianKetThuc,
+                TinhTrang = l.TinhTrang,
                 GiaoVienId = l.GiaoVienId,
                 TenGiaoVien = l.GiaoVien!.HoTen,
                 Lops = l.LichThiLops.OrderBy(x => x.Lop!.TenLop).Select(x => x.Lop!.TenLop).ToList()
@@ -240,7 +257,7 @@ public class KetQuaThiService : IKetQuaThiService
         vm.DiemTrungBinh = Math.Round(diem.Average(), 2);
         vm.DiemCaoNhat = diem.Max();
         vm.DiemThapNhat = diem.Min();
-        vm.SoDat = diem.Count(d => QuyDoiDiem.He10(d, vm.TongDiem) >= 5);
+        vm.SoDat = diem.Count(d => QuyDoiDiem.Dat(d, vm.TongDiem, vm.DiemDat));
     }
 
     private static List<PhanBoDiemKhungVM> TinhPhanBo(List<KetQuaSinhVienVM> sinhViens)
@@ -262,7 +279,7 @@ public class KetQuaThiService : IKetQuaThiService
             .ToList();
     }
 
-    // Npgsql trả timestamptz với Kind=Utc; đặt lại cho chắc trước khi đổi sang giờ địa phương
+    // Giờ trong DB là UTC; đặt lại Kind cho chắc trước khi đổi sang giờ địa phương
     private static void ChuanHoaGio(KetQuaThiListItemVM vm)
     {
         vm.ThoiGianBatDau = DateTime.SpecifyKind(vm.ThoiGianBatDau, DateTimeKind.Utc);

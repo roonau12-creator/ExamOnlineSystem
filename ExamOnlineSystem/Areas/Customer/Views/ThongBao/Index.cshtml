@@ -1,0 +1,191 @@
+@model ThongBaoTrangVM
+@{
+    ViewData["Title"] = "Thông báo";
+    ViewData["Nav"] = "thongbao";
+    ViewData["Breadcrumb"] = new[] { new MucDuongDan("Thông báo") };
+    var loc = Model.Loc;
+    var tong = Model.DemTheoLoai.Values.Sum();
+
+    // Giữ bộ lọc khi chuyển trang
+    Dictionary<string, string> ThamSo(int? loai, bool chuaDoc, int trang = 1)
+    {
+        var d = new Dictionary<string, string>();
+        if (loai != null) d["Loai"] = loai.Value.ToString();
+        if (chuaDoc) d["ChuaDoc"] = "true";
+        if (!string.IsNullOrWhiteSpace(loc.TuKhoa)) d["TuKhoa"] = loc.TuKhoa!;
+        if (trang > 1) d["Trang"] = trang.ToString();
+        return d;
+    }
+}
+
+<div class="row g-3">
+    @* ===== Bộ lọc theo loại ===== *@
+    <div class="col-lg-4 col-xl-3">
+        <aside class="sp-card" aria-label="Lọc thông báo">
+            <div class="sp-card-body">
+                <div class="sp-filter-list">
+                    <a class="sp-filter-item @(loc.Loai == null && !loc.ChuaDoc ? "active" : "")" asp-action="Index" asp-all-route-data="ThamSo(null, false)">
+                        <i class="bi bi-inbox"></i> Tất cả <span class="c">@tong</span>
+                    </a>
+                    <a class="sp-filter-item @(loc.Loai == null && loc.ChuaDoc ? "active" : "")" asp-action="Index" asp-all-route-data="ThamSo(null, true)">
+                        <i class="bi bi-envelope"></i> Chưa đọc <span class="c" data-chua-doc>@Model.SoChuaDoc</span>
+                    </a>
+                    <hr class="my-2" />
+                    @foreach (var l in LoaiThongBao.TatCa)
+                    {
+                        <a class="sp-filter-item @(loc.Loai == l ? "active" : "")" asp-action="Index" asp-all-route-data="ThamSo(l, loc.ChuaDoc)">
+                            <span class="sp-notif-icon sp-tone-@LoaiThongBao.Tone(l)" style="width:28px;height:28px;font-size:.875rem;border-radius:8px"><i class="bi @LoaiThongBao.Icon(l)"></i></span>
+                            @LoaiThongBao.Ten(l) <span class="c">@Model.DemTheoLoai.GetValueOrDefault(l)</span>
+                        </a>
+                    }
+                </div>
+            </div>
+        </aside>
+    </div>
+
+    @* ===== Danh sách ===== *@
+    <div class="col-lg-8 col-xl-9">
+        <section class="sp-card" aria-labelledby="ttThongBao">
+            <div class="sp-card-header">
+                <h2 class="sp-card-title" id="ttThongBao">
+                    <i class="bi bi-bell"></i> @(loc.Loai != null ? LoaiThongBao.Ten(loc.Loai.Value) : loc.ChuaDoc ? "Chưa đọc" : "Tất cả thông báo")
+                    <span class="badge rounded-pill text-bg-light border">@Model.TongSo</span>
+                </h2>
+                <div class="d-flex flex-wrap gap-2 align-items-center">
+                    <form asp-action="Index" method="get" class="sp-search mb-0" role="search" style="min-width:220px">
+                        @if (loc.Loai != null)
+                        {
+                            <input type="hidden" name="Loai" value="@loc.Loai" />
+                        }
+                        @if (loc.ChuaDoc)
+                        {
+                            <input type="hidden" name="ChuaDoc" value="true" />
+                        }
+                        <i class="bi bi-search" aria-hidden="true"></i>
+                        <input type="search" name="TuKhoa" value="@loc.TuKhoa" class="form-control form-control-sm" placeholder="Tìm thông báo..." aria-label="Tìm thông báo" />
+                    </form>
+                    <form asp-action="MarkAllAsRead" method="post" class="m-0" id="frmDocHet">
+                        <button type="submit" class="btn btn-light btn-sm text-nowrap" @(Model.SoChuaDoc == 0 ? "disabled" : "")>
+                            <i class="bi bi-check2-all me-1"></i>Đánh dấu tất cả đã đọc
+                        </button>
+                    </form>
+                </div>
+            </div>
+
+            @if (Model.ThongBaos.Count == 0)
+            {
+                <partial name="_TrangThaiRong" model='new TrangThaiRongVM("bi-bell-slash", "Không có thông báo", !string.IsNullOrWhiteSpace(loc.TuKhoa) || loc.Loai != null || loc.ChuaDoc ? "Không có thông báo khớp bộ lọc." : "Thông báo về lịch thi, kết quả và phúc khảo sẽ xuất hiện tại đây.")' />
+            }
+            else
+            {
+                <ul class="list-unstyled mb-0" id="dsThongBao">
+                    @foreach (var t in Model.ThongBaos)
+                    {
+                        <li class="sp-notif @(t.DaDoc ? "" : "unread")" data-id="@t.Id">
+                            <span class="sp-notif-icon sp-tone-@LoaiThongBao.Tone(t.Loai)" aria-hidden="true"><i class="bi @LoaiThongBao.Icon(t.Loai)"></i></span>
+                            <div class="flex-grow-1 min-w-0">
+                                <h3 class="sp-notif-title">@t.TieuDe<span class="visually-hidden">@(t.DaDoc ? "" : " (chưa đọc)")</span></h3>
+                                <p class="sp-notif-text">@t.NoiDung</p>
+                                <div class="sp-notif-meta">
+                                    <span title="@t.NgayTao.ToLocalTime().ToString("HH:mm dd/MM/yyyy")"><i class="bi bi-clock me-1"></i>@HienThiCong.TuongDoi(t.NgayTao)</span>
+                                    <span><i class="bi bi-tag me-1"></i>@LoaiThongBao.Ten(t.Loai)</span>
+                                    @if (!string.IsNullOrEmpty(t.DuongDan))
+                                    {
+                                        <form asp-action="Open" asp-route-id="@t.Id" method="post" class="d-inline m-0">
+                                            <button type="submit" class="btn btn-link btn-sm p-0 text-decoration-none fw-semibold">Xem chi tiết <i class="bi bi-arrow-right"></i></button>
+                                        </form>
+                                    }
+                                </div>
+                            </div>
+                            <div class="sp-notif-actions">
+                                @if (!t.DaDoc)
+                                {
+                                    <form asp-action="MarkAsRead" asp-route-id="@t.Id" method="post" class="m-0 tb-ajax" data-hanh-dong="doc">
+                                        <button type="submit" class="btn btn-light btn-sm" title="Đánh dấu đã đọc" aria-label="Đánh dấu đã đọc"><i class="bi bi-check2"></i></button>
+                                    </form>
+                                }
+                                <form asp-action="Delete" asp-route-id="@t.Id" method="post" class="m-0 tb-ajax" data-hanh-dong="xoa">
+                                    <button type="submit" class="btn btn-light btn-sm text-danger" title="Xóa thông báo" aria-label="Xóa thông báo"><i class="bi bi-trash3"></i></button>
+                                </form>
+                            </div>
+                        </li>
+                    }
+                </ul>
+            }
+
+            @if (Model.SoTrang > 1)
+            {
+                <div class="sp-card-footer sp-pagination">
+                    <span>Trang @loc.Trang / @Model.SoTrang</span>
+                    <nav aria-label="Phân trang thông báo">
+                        <ul class="pagination pagination-sm">
+                            <li class="page-item @(loc.Trang <= 1 ? "disabled" : "")">
+                                <a class="page-link" asp-action="Index" asp-all-route-data="ThamSo(loc.Loai, loc.ChuaDoc, loc.Trang - 1)" aria-label="Trang trước"><i class="bi bi-chevron-left"></i></a>
+                            </li>
+                            @for (var i = Math.Max(1, loc.Trang - 2); i <= Math.Min(Model.SoTrang, loc.Trang + 2); i++)
+                            {
+                                <li class="page-item @(i == loc.Trang ? "active" : "")">
+                                    <a class="page-link" asp-action="Index" asp-all-route-data="ThamSo(loc.Loai, loc.ChuaDoc, i)" aria-current="@(i == loc.Trang ? "page" : null)">@i</a>
+                                </li>
+                            }
+                            <li class="page-item @(loc.Trang >= Model.SoTrang ? "disabled" : "")">
+                                <a class="page-link" asp-action="Index" asp-all-route-data="ThamSo(loc.Loai, loc.ChuaDoc, loc.Trang + 1)" aria-label="Trang sau"><i class="bi bi-chevron-right"></i></a>
+                            </li>
+                        </ul>
+                    </nav>
+                </div>
+            }
+        </section>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        // Đánh dấu đã đọc / xóa bằng AJAX (không tải lại trang); lỗi mạng thì gửi form như bình thường
+        $(function () {
+            var capNhatDem = function (so) {
+                $("[data-chua-doc]").text(so);
+                $(".sp-topbar .sp-dot").text(so > 99 ? "99+" : so).toggleClass("d-none", so === 0);
+                $(".sp-nav-link.active .sp-nav-badge").text(so > 99 ? "99+" : so).toggleClass("d-none", so === 0);
+                $("#frmDocHet button").prop("disabled", so === 0);
+            };
+
+            $(document).on("submit", "form.tb-ajax", function (e) {
+                e.preventDefault();
+                var form = this, $form = $(form), $li = $form.closest(".sp-notif");
+                var xoa = $form.data("hanh-dong") === "xoa";
+                var gui = function () {
+                    $.ajax({ url: form.action, type: "POST", data: $form.serialize(), headers: { "X-Requested-With": "XMLHttpRequest" } })
+                        .done(function (res) {
+                            if (!res.success) {
+                                toastr.error(res.message || "Không thực hiện được");
+                                return;
+                            }
+                            if (xoa) {
+                                $li.slideUp(150, function () { $li.remove(); });
+                                toastr.success(res.message);
+                            } else {
+                                $li.removeClass("unread");
+                                $form.remove();
+                            }
+                            capNhatDem(res.soChuaDoc);
+                        })
+                        .fail(function () { form.submit(); });
+                };
+                if (!xoa) {
+                    gui();
+                    return;
+                }
+                Swal.fire({
+                    title: "Xóa thông báo?",
+                    text: "Thông báo sẽ bị xóa khỏi danh sách của bạn.",
+                    icon: "warning",
+                    showCancelButton: true,
+                    confirmButtonColor: "#DC2626",
+                    confirmButtonText: "Xóa",
+                    cancelButtonText: "Hủy"
+                }).then(function (kq) { if (kq.isConfirmed) gui(); });
+            });
+        });
+    </script>
+}

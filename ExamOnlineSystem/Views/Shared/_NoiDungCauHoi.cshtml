@@ -1,0 +1,5 @@
+@using ExamOnlineSystem.Utility
+@model string
+@* Hiển thị nội dung câu hỏi (chữ thuần hoặc định dạng Quill). Html.Raw an toàn vì ThanhHtml đã mã hóa / lọc HTML.
+   Không thêm khoảng trắng bên trong .ql-editor vì khung này giữ nguyên khoảng trắng. *@
+<div class="noi-dung-cau-hoi"><div class="ql-editor">@Html.Raw(NoiDungCauHoi.ThanhHtml(Model))</div></div>

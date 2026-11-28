@@ -1,9 +1,10 @@
 @using ExamOnlineSystem.Utility
+@inject ExamOnlineSystem.Business.Service.IService.IMucDoKhoService MucDoService
 @{
     var de = (DeThi)ViewData["DeThi"]!;
     var cauHois = ViewData["CauHois"] as List<(int DongId, int ThuTu, int CauHoiId, double Diem, string NoiDung, int Loai, int MucDo, bool CoHinhAnh)> ?? new();
     ViewData["Title"] = "Sắp xếp câu hỏi – đề " + de.MaDeThi;
-    var mauMucDo = new Dictionary<int, string> { [1] = "success", [2] = "info", [3] = "warning", [4] = "danger" };
+    var mucDos = await MucDoService.LayDanhSachAsync();
 }
 
 <form asp-action="SapXep" method="post" id="frmSapXep">
@@ -26,8 +27,8 @@
                 </span>
                 <span class="small text-muted">Sắp nhanh:</span>
                 <div class="btn-group btn-group-sm flex-wrap">
-                    <button type="button" class="btn btn-outline-secondary" data-sap="de-kho" title="Dễ → Rất khó"><i class="bi bi-sort-up"></i> Dễ → khó</button>
-                    <button type="button" class="btn btn-outline-secondary" data-sap="kho-de" title="Rất khó → Dễ"><i class="bi bi-sort-down"></i> Khó → dễ</button>
+                    <button type="button" class="btn btn-outline-secondary" data-sap="de-kho" title="Từ dễ đến khó"><i class="bi bi-sort-up"></i> Dễ → khó</button>
+                    <button type="button" class="btn btn-outline-secondary" data-sap="kho-de" title="Từ khó đến dễ"><i class="bi bi-sort-down"></i> Khó → dễ</button>
                     @if (cauHois.Select(c => c.Loai).Distinct().Count() > 1)
                     {
                         <button type="button" class="btn btn-outline-secondary" data-sap="tn-truoc"><i class="bi bi-ui-checks"></i> Trắc nghiệm trước</button>
@@ -49,14 +50,14 @@
                     @foreach (var c in cauHois)
                     {
                         <li class="list-group-item d-flex align-items-center gap-2 cau-sap" draggable="true"
-                            data-id="@c.DongId" data-goc="@c.ThuTu" data-muc-do="@c.MucDo" data-loai="@c.Loai">
+                            data-id="@c.DongId" data-goc="@c.ThuTu" data-muc-do="@mucDos.Bac(c.MucDo)" data-loai="@c.Loai">
                             <i class="bi bi-grip-vertical text-muted fs-5 tay-keo" style="cursor: grab" title="Kéo để đổi vị trí"></i>
                             <span class="fw-semibold text-nowrap so-cau" style="min-width: 58px">Câu @c.ThuTu</span>
                             <div class="me-auto">
                                 <div><span class="text-muted">#@c.CauHoiId</span> @(c.NoiDung.Length > 110 ? c.NoiDung[..110] + "…" : c.NoiDung)</div>
                                 <div class="small mt-1">
                                     <span class="badge text-bg-light border">@CauHoiLabel.TenLoaiCauHoi(c.Loai)</span>
-                                    <span class="badge text-bg-@(mauMucDo.GetValueOrDefault(c.MucDo, "secondary"))">@CauHoiLabel.TenMucDo(c.MucDo)</span>
+                                    <span class="badge text-bg-@mucDos.Mau(c.MucDo)">@mucDos.Ten(c.MucDo)</span>
                                     <span class="text-muted">@c.Diem điểm</span>
                                     @if (c.CoHinhAnh) { <i class="bi bi-image text-primary" title="Có ảnh"></i> }
                                     <span class="badge text-bg-warning doi-cho d-none" title="Vị trí ban đầu">trước: câu @c.ThuTu</span>

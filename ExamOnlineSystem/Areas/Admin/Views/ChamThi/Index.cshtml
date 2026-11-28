@@ -1,0 +1,76 @@
+@model List<ExamOnlineSystem.Models.ViewModels.LichChamItemVM>
+@{
+    ViewData["Title"] = "Chấm bài, phúc khảo";
+    var soCho = Model.Sum(l => l.SoBaiChoCham);
+    var soPk = Model.Sum(l => l.SoPhucKhaoCho);
+}
+<h3 class="text-black-50 mb-1"><i class="bi bi-pen"></i> Chấm bài, phúc khảo</h3>
+<p class="text-muted">
+    Lịch thi bạn phụ trách hoặc được phân công chấm đã có bài nộp.
+    Đang chờ: <strong>@soCho</strong> bài chưa chấm, <strong>@soPk</strong> yêu cầu phúc khảo.
+</p>
+
+<div class="table-responsive">
+    <table class="table table-bordered table-hover align-middle">
+        <thead>
+            <tr>
+                <th class="bg-primary text-white-50">Lịch thi</th>
+                <th class="bg-primary text-white-50">Môn thi</th>
+                <th class="bg-primary text-white-50">Kết thúc</th>
+                <th class="bg-primary text-white-50 text-center">Bài đã nộp</th>
+                <th class="bg-primary text-white-50 text-center">Chờ chấm</th>
+                <th class="bg-primary text-white-50 text-center">Phúc khảo chờ</th>
+                <th class="bg-primary text-white-50 text-center">Kết quả</th>
+                <th class="bg-primary text-white-50"></th>
+            </tr>
+        </thead>
+        <tbody>
+            @if (Model.Count == 0)
+            {
+                <tr><td colspan="8" class="text-center text-muted py-4">Chưa có lịch thi nào cần chấm.</td></tr>
+            }
+            @foreach (var l in Model)
+            {
+                <tr>
+                    <td class="fw-semibold">@l.TenLichThi</td>
+                    <td>@l.TenMonHoc</td>
+                    <td class="text-nowrap">@l.ThoiGianKetThuc.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td>
+                    <td class="text-center">@l.SoBaiDaNop</td>
+                    <td class="text-center">
+                        @if (l.SoBaiChoCham > 0)
+                        {
+                            <span class="badge text-bg-warning">@l.SoBaiChoCham</span>
+                        }
+                        else
+                        {
+                            <span class="text-muted">0</span>
+                        }
+                    </td>
+                    <td class="text-center">
+                        @if (l.SoPhucKhaoCho > 0)
+                        {
+                            <span class="badge text-bg-danger">@l.SoPhucKhaoCho</span>
+                        }
+                        else
+                        {
+                            <span class="text-muted">0</span>
+                        }
+                    </td>
+                    <td class="text-center">
+                        @if (l.NgayXacNhan != null)
+                        {
+                            <span class="badge text-bg-success">Đã xác nhận</span>
+                        }
+                        else
+                        {
+                            <span class="badge text-bg-secondary">Chưa xác nhận</span>
+                        }
+                    </td>
+                    <td class="text-center">
+                        <a asp-action="Lich" asp-route-id="@l.LichThiId" class="btn btn-sm btn-primary"><i class="bi bi-list-check"></i> Mở</a>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>

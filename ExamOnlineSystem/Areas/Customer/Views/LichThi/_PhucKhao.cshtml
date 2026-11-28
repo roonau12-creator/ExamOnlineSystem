@@ -1,0 +1,50 @@
+@using ExamOnlineSystem.Models
+@using ExamOnlineSystem.Models.ViewModels
+@model KyThiChiTietVM
+@{
+    var xacNhan = ViewData["NgayXacNhan"] as DateTime?;
+    var luots = ViewData["PhucKhao"] as List<PhucKhaoCuaToiVM> ?? new();
+}
+@if (xacNhan != null && luots.Count > 0)
+{
+    var han = xacNhan.Value.AddDays(PhucKhao.SoNgayNhan);
+    var conHan = DateTime.UtcNow <= han;
+    <div class="sp-card mb-3">
+        <div class="sp-card-header d-flex justify-content-between align-items-center gap-2">
+            <h2 class="sp-card-title"><i class="bi bi-chat-square-text"></i> Phúc khảo</h2>
+            <a asp-controller="PhucKhao" asp-action="Index" class="small">Theo dõi mọi đơn</a>
+        </div>
+        <div class="sp-card-body small">
+            <p class="text-muted">
+                @(conHan
+                    ? $"Gửi được đến {han.ToLocalTime():HH:mm dd/MM/yyyy}. Mỗi lượt thi gửi một lần."
+                    : $"Đã hết hạn gửi phúc khảo ({han.ToLocalTime():HH:mm dd/MM/yyyy}).")
+            </p>
+            @foreach (var l in luots)
+            {
+                <div class="border rounded p-2 mb-2">
+                    <div class="d-flex justify-content-between gap-2">
+                        <span class="fw-semibold">Lần @l.LanThu · điểm @(l.Diem?.ToString("0.##") ?? "—")</span>
+                        <a asp-controller="KetQuaThi" asp-action="Bai" asp-route-id="@l.LanThiId">Xem bài đã làm</a>
+                    </div>
+                    @if (l.YeuCau != null)
+                    {
+                        <partial name="~/Areas/Customer/Views/Shared/_TienTrinhPhucKhao.cshtml" model="l.YeuCau" />
+                    }
+                    else if (conHan)
+                    {
+                        <details>
+                            <summary class="text-primary">Gửi phúc khảo lượt này</summary>
+                            <form asp-controller="LichThi" asp-action="PhucKhao" asp-route-id="@Model.LichThiId" method="post" class="mt-2">
+                                <input type="hidden" name="lanThiId" value="@l.LanThiId" />
+                                <textarea name="lyDo" class="form-control form-control-sm mb-2" rows="3" maxlength="1000" required
+                                          aria-label="Lý do phúc khảo" placeholder="Nêu câu cần xem lại và lý do"></textarea>
+                                <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-send"></i> Gửi yêu cầu</button>
+                            </form>
+                        </details>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+}

@@ -1,3 +1,4 @@
+using ExamOnlineSystem.Models;
 using ExamOnlineSystem.Models.ViewModels;
 using ExamOnlineSystem.Utility;
 using Microsoft.EntityFrameworkCore;
@@ -64,7 +65,7 @@ public partial class ThongKeService
         vm.TongLopHocPhan = await _context.LopHocPhans.CountAsync();
         vm.TongDanhMucCauHoi = await _context.DanhMucCauHois.CountAsync();
         vm.TongCauHoi = await _context.CauHois.CountAsync();
-        vm.SoCauHoiTracNghiem = await _context.CauHois.CountAsync(c => c.LoaiCauHoi == 1);
+        vm.SoCauHoiTracNghiem = await _context.CauHois.CountAsync(c => c.LoaiCauHoi != 2);
         vm.SoCauHoiTuLuan = await _context.CauHois.CountAsync(c => c.LoaiCauHoi == 2);
 
         // ===== 7. Đề thi =====
@@ -74,6 +75,7 @@ public partial class ThongKeService
         // ===== 8. Lịch thi =====
         // Lấy khung giờ của mọi lịch thi một lượt: dùng cho cả thẻ số liệu và biểu đồ theo thời gian
         var lichThis = await _context.LichThis
+            .Where(l => l.TinhTrang == TinhTrangLichThi.CongBo)
             .Select(l => new { l.ThoiGianBatDau, l.ThoiGianKetThuc })
             .AsNoTracking()
             .ToListAsync();
@@ -85,12 +87,14 @@ public partial class ThongKeService
         // ===== 9. Lượt dự thi & 10. Kết quả =====
         // Điểm ưu tiên lấy ở SinhVienDuThi, nếu chưa có thì lấy lần thi gần nhất đã có điểm
         var duThis = await _context.SinhVienDuThis
+            .Where(x => x.LichThi!.TinhTrang == TinhTrangLichThi.CongBo)
             .Select(x => new DuThiDashboardRow
             {
                 SinhVienId = x.SinhVienId,
                 BatDauLichThi = x.LichThi!.ThoiGianBatDau,
                 TrangThai = x.TrangThai,
-                TongDiem = x.LichThi!.DeThi!.TongDiem,
+                TongDiem = x.LichThi!.TongDiemRieng ?? x.LichThi!.DeThi!.TongDiem,
+                DiemDat = x.LichThi!.DiemDat,
                 Diem = x.Diem ?? _context.LanThis
                     .Where(l => l.SinhVienDuThiId == x.Id && l.Diem != null)
                     .OrderByDescending(l => l.LanThu)
@@ -111,7 +115,7 @@ public partial class ThongKeService
         vm.SoBaiDaCham = he10.Count;
         if (he10.Count > 0)
         {
-            vm.SoBaiDat = he10.Count(d => d >= 5);
+            vm.SoBaiDat = duThis.Count(x => QuyDoiDiem.Dat(x.Diem, x.TongDiem, x.DiemDat));
             vm.DiemTrungBinhHe10 = Math.Round(he10.Average(), 2);
             vm.DiemCaoNhatHe10 = he10.Max();
             vm.DiemThapNhatHe10 = he10.Min();
@@ -324,7 +328,7 @@ public partial class ThongKeService
                 HoTen = x.SinhVien!.HoTen,
                 MaSinhVien = x.SinhVien!.MaSinhVien,
                 TenLichThi = x.LichThi!.TenLichThi,
-                TongDiem = x.LichThi!.DeThi!.TongDiem,
+                TongDiem = x.LichThi!.TongDiemRieng ?? x.LichThi!.DeThi!.TongDiem,
                 Diem = x.Diem ?? _context.LanThis
                     .Where(l => l.SinhVienDuThiId == x.Id && l.Diem != null)
                     .OrderByDescending(l => l.LanThu)
@@ -351,7 +355,7 @@ public partial class ThongKeService
             };
         }));
 
-        // Npgsql có thể trả về Kind = Unspecified: gắn lại UTC để view gọi ToLocalTime() đúng
+        // Giờ trong DB là UTC: đảm bảo Kind = Utc để view gọi ToLocalTime() đúng
         foreach (var h in hoatDong)
         {
             h.ThoiDiem = DateTime.SpecifyKind(h.ThoiDiem, DateTimeKind.Utc);
@@ -371,7 +375,7 @@ public partial class ThongKeService
 
         var he10 = LayDiemHe10(rows);
         moc.SoBaiDaCham = he10.Count;
-        moc.SoBaiDat = he10.Count(d => d >= 5);
+        moc.SoBaiDat = rows.Count(x => QuyDoiDiem.Dat(x.Diem, x.TongDiem, x.DiemDat));
         moc.DiemTrungBinhHe10 = he10.Count == 0 ? null : Math.Round(he10.Average(), 2);
     }
 
@@ -408,6 +412,7 @@ public partial class ThongKeService
     // Một lượt dự thi kèm mốc thời gian của lịch thi và điểm đã quy đổi được
     private class DuThiDashboardRow
     {
+        public double DiemDat { get; set; }
         public int SinhVienId { get; set; }
         public DateTime BatDauLichThi { get; set; }
         public int TrangThai { get; set; }

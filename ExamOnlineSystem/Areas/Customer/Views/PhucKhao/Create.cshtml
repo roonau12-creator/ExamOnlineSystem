@@ -1,0 +1,93 @@
+@model GuiPhucKhaoVM
+@{
+    ViewData["Title"] = "Gửi yêu cầu phúc khảo";
+    ViewData["Nav"] = "phuckhao";
+    ViewData["Breadcrumb"] = new[] { new MucDuongDan("Phúc khảo", Url.Action("Index")), new MucDuongDan("Gửi yêu cầu") };
+}
+
+<div class="row justify-content-center">
+    <div class="col-xl-8">
+        @if (Model.ConGuiDuoc.Count == 0)
+        {
+            <div class="sp-card">
+                <partial name="_TrangThaiRong" model='new TrangThaiRongVM("bi-calendar-x", "Không có bài thi nào còn gửi phúc khảo được",
+                    "Chỉ gửi được cho bài đã công bố kết quả, trong " + PhucKhao.SoNgayNhan + " ngày kể từ khi công bố. Mỗi lượt thi gửi một lần.")' />
+                <div class="text-center pb-4"><a asp-action="Index" class="btn btn-light">Về trang phúc khảo</a></div>
+            </div>
+        }
+        else
+        {
+            <form asp-action="Submit" method="post" class="sp-card" data-sp-busy="Đang gửi..." novalidate>
+                <div class="sp-card-header"><h2 class="sp-card-title"><i class="bi bi-send"></i> Yêu cầu phúc khảo</h2></div>
+                <div class="sp-card-body">
+                    <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2 small" role="alert"></div>
+
+                    <div class="mb-3">
+                        <label asp-for="LanThiId" class="form-label">Chọn bài thi</label>
+                        <select asp-for="LanThiId" class="form-select" id="chonLuot">
+                            <option value="">— Chọn kỳ thi và lượt thi —</option>
+                            @foreach (var l in Model.ConGuiDuoc)
+                            {
+                                <option value="@l.LanThiId" data-diem="@(l.Diem?.ToString("0.##") ?? "—")" data-han="@l.HanGui.ToLocalTime().ToString("HH:mm dd/MM/yyyy")"
+                                        data-ten="@l.TenLichThi" data-lan="@l.LanThu" data-url="@Url.Action("Bai", "KetQuaThi", new { id = l.LanThiId })">
+                                    @l.TenLichThi · lần @l.LanThu
+                                </option>
+                            }
+                        </select>
+                        <span asp-validation-for="LanThiId" class="text-danger small"></span>
+                    </div>
+
+                    <div id="thongTinLuot" class="sp-info-grid mb-3 d-none" aria-live="polite">
+                        <div class="sp-info-tile"><div class="k"><i class="bi bi-award"></i> Điểm hiện tại</div><div class="v" data-o="diem"></div></div>
+                        <div class="sp-info-tile"><div class="k"><i class="bi bi-arrow-repeat"></i> Lượt thi</div><div class="v" data-o="lan"></div></div>
+                        <div class="sp-info-tile"><div class="k"><i class="bi bi-alarm"></i> Hạn gửi</div><div class="v" data-o="han" style="font-size:.9rem"></div></div>
+                        <div class="sp-info-tile d-flex align-items-center"><a href="#" data-o="url" target="_blank" class="small fw-semibold text-decoration-none"><i class="bi bi-box-arrow-up-right me-1"></i>Xem lại bài đã làm</a></div>
+                    </div>
+
+                    <div class="mb-2">
+                        <label asp-for="LyDo" class="form-label"></label>
+                        <textarea asp-for="LyDo" class="form-control" rows="6" maxlength="1000"
+                                  placeholder="Nêu câu cần xem lại và lý do, ví dụ: Câu 12 tôi chọn đáp án B nhưng bị chấm sai..."></textarea>
+                        <div class="d-flex justify-content-between">
+                            <span asp-validation-for="LyDo" class="text-danger small"></span>
+                            <span class="small text-muted tabular ms-auto"><span id="demLyDo">0</span>/1000</span>
+                        </div>
+                    </div>
+                    <div class="alert alert-light border small mb-0">
+                        <i class="bi bi-info-circle me-1"></i>
+                        Mỗi lượt thi gửi phúc khảo một lần. Yêu cầu được giám khảo tiếp nhận và chấm lại, rồi được phê duyệt.
+                        Điểm có thể được điều chỉnh hoặc giữ nguyên. Bạn sẽ nhận thông báo khi có kết quả.
+                    </div>
+                </div>
+                <div class="sp-card-footer d-flex justify-content-end gap-2">
+                    <a asp-action="Index" class="btn btn-light">Hủy</a>
+                    <button type="submit" class="btn btn-primary"><i class="bi bi-send me-1"></i>Gửi yêu cầu</button>
+                </div>
+            </form>
+        }
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        $(function () {
+            var hien = function () {
+                var $o = $("#chonLuot option:selected");
+                var co = !!$o.val();
+                $("#thongTinLuot").toggleClass("d-none", !co);
+                if (co) {
+                    $('[data-o="diem"]').text($o.data("diem"));
+                    $('[data-o="lan"]').text("Lần " + $o.data("lan"));
+                    $('[data-o="han"]').text($o.data("han"));
+                    $('[data-o="url"]').attr("href", $o.data("url"));
+                }
+            };
+            var dem = function () { $("#demLyDo").text(($("#LyDo").val() || "").length); };
+            $("#chonLuot").on("change", hien);
+            $("#LyDo").on("input", dem);
+            hien();
+            dem();
+        });
+    </script>
+}

@@ -62,10 +62,15 @@ $(function () {
                     if (type !== "display") {
                         return d;
                     }
-                    var mau = row.vaiTro === "Admin" ? "text-bg-danger"
-                            : row.vaiTro === "Teacher" ? "text-bg-primary"
-                            : row.vaiTro === "Student" ? "text-bg-success" : "text-bg-light";
-                    return '<span class="badge ' + mau + '">' + escapeHtml(d) + '</span>';
+                    // Mỗi vai trò một nhãn màu; mã (row.vaiTro) và tên (d) cùng thứ tự
+                    var mau = {
+                        Admin: "text-bg-danger", Teacher: "text-bg-primary", Student: "text-bg-success",
+                        Candidate: "text-bg-success", ExamManager: "text-bg-warning", Examiner: "text-bg-info"
+                    };
+                    var ma = (row.vaiTro || "").split(", ");
+                    return d.split(", ").map(function (ten, i) {
+                        return '<span class="badge ' + (mau[ma[i]] || "text-bg-light") + ' me-1">' + escapeHtml(ten) + '</span>';
+                    }).join("");
                 }
             },
             {
@@ -86,6 +91,11 @@ $(function () {
                 render: function (d, type, row) {
                     if (type !== "display") {
                         return d;
+                    }
+                    if (row.khoaTamDen) {
+                        return '<span class="badge text-bg-warning"><i class="bi bi-hourglass-split"></i> Tạm khóa</span>' +
+                            '<div class="small text-muted" title="Do nhập sai mật khẩu nhiều lần">đến ' +
+                            escapeHtml(row.khoaTamDen) + '</div>';
                     }
                     return row.dangHoatDong
                         ? '<span class="badge text-bg-success">Đang hoạt động</span>'
@@ -110,6 +120,14 @@ $(function () {
                 render: function (id, type, row) {
                     var html = '<a href="/Admin/User/Edit/' + encodeURIComponent(id) + '" class="btn btn-sm btn-outline-primary me-1">' +
                         '<i class="bi bi-pencil-square"></i> Sửa</a>';
+
+                    // Tài khoản bị khóa tạm: gỡ ngay, không phải chờ hết giờ
+                    if (row.khoaTamDen) {
+                        html += '<button type="button" class="btn btn-sm btn-outline-success btn-trangthai me-1"' +
+                            ' data-id="' + escapeHtml(id) + '" data-khoa="false"' +
+                            ' data-name="' + escapeHtml(row.hoTen + " (" + row.email + ")") + '">' +
+                            '<i class="bi bi-unlock"></i> Gỡ khóa tạm</button>';
+                    }
 
                     // Không cho tự khóa tài khoản đang đăng nhập
                     if (row.laChinhMinh) {
@@ -153,7 +171,11 @@ $(function () {
         }
     });
 
-    $("#locVaiTro").on("change", function () { locCot(COT_VAITRO, this.value); });
+    // Một tài khoản có thể có nhiều vai trò: khớp đúng một mục trong danh sách "A, B"
+    $("#locVaiTro").on("change", function () {
+        var regex = this.value ? "(^|, )" + $.fn.dataTable.util.escapeRegex(this.value) + "(, |$)" : "";
+        dataTable.column(COT_VAITRO).search(regex, true, false).draw();
+    });
     $("#locKhoa").on("change", function () { locCot(COT_KHOA, this.value); });
     $("#locTrangThai").on("change", function () { locCot(COT_TRANGTHAI, this.value); });
 

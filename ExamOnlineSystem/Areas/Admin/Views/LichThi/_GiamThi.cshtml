@@ -1,0 +1,85 @@
+@model ExamOnlineSystem.Areas.Admin.Models.LichThiChiTietVM
+@{
+    // Sửa được lịch (người phụ trách, lịch chưa kết thúc) thì được phân công giám thị
+    var duocPhanCong = Model.SuaDuoc;
+    var daChon = Model.GiamThis.Select(g => g.UserId).ToHashSet();
+    // Người đã phân công nhưng không còn là ứng viên (bị khóa, đổi vai trò) vẫn hiện để bỏ được
+    var danhSach = Model.GiamThis
+        .Concat(Model.UngVienGiamThis.Where(u => !daChon.Contains(u.UserId)))
+        .OrderBy(u => u.HoTen)
+        .ToList();
+}
+<div class="card shadow-sm mb-4">
+    <div class="card-header bg-white">
+        <h5 class="mb-0"><i class="bi bi-person-badge"></i> Giám thị (@Model.GiamThis.Count)</h5>
+    </div>
+    <div class="card-body">
+        @if (!duocPhanCong)
+        {
+            if (Model.GiamThis.Count == 0)
+            {
+                <p class="text-muted mb-0"><i class="bi bi-info-circle"></i> Lịch thi chưa phân công giám thị.</p>
+            }
+            else
+            {
+                <ul class="list-unstyled mb-0">
+                    @foreach (var g in Model.GiamThis)
+                    {
+                        <li>
+                            <i class="bi bi-person me-1"></i>@g.HoTen <span class="text-muted small">(@g.Email)</span>
+                            @if (g.MaPhong != null)
+                            {
+                                <span class="badge text-bg-light border">Phòng @g.MaPhong</span>
+                            }
+                        </li>
+                    }
+                </ul>
+            }
+        }
+        else if (danhSach.Count == 0)
+        {
+            <p class="text-muted mb-0">
+                <i class="bi bi-info-circle"></i>
+                Chưa có tài khoản nào mang vai trò Giám thị. Quản trị viên gán vai trò tại trang Quản lý tài khoản.
+            </p>
+        }
+        else
+        {
+            <form asp-controller="LichThi" asp-action="PhanCongGiamThi" asp-route-id="@Model.LichThi.Id" method="post">
+                <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-2 mb-3">
+                    @foreach (var g in danhSach)
+                    {
+                        <div class="col">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" name="userIds" value="@g.UserId"
+                                       id="gt_@g.UserId" checked="@daChon.Contains(g.UserId)" />
+                                <label class="form-check-label" for="gt_@g.UserId">
+                                    @g.HoTen
+                                    @if (!g.DangHoatDong)
+                                    {
+                                        <span class="badge text-bg-secondary">Đã khóa</span>
+                                    }
+                                    <span class="d-block text-muted small">@g.Email</span>
+                                </label>
+                                @if (Model.Phongs.Count > 0)
+                                {
+                                    var phongCu = Model.GiamThis.FirstOrDefault(x => x.UserId == g.UserId)?.PhongThiId;
+                                    <select name="phong[@g.UserId]" class="form-select form-select-sm mt-1" aria-label="Phòng coi của @g.HoTen">
+                                        <option value="">-- Chưa gắn phòng --</option>
+                                        @foreach (var p in Model.Phongs)
+                                        {
+                                            <option value="@p.Id" selected="@(p.Id == phongCu)">Phòng @p.MaPhong</option>
+                                        }
+                                    </select>
+                                }
+                            </div>
+                        </div>
+                    }
+                </div>
+                <button type="submit" class="btn btn-primary btn-sm">
+                    <i class="bi bi-check-circle"></i> Lưu giám thị
+                </button>
+            </form>
+        }
+    </div>
+</div>

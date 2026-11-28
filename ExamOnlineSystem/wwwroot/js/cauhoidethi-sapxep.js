@@ -82,7 +82,7 @@ $(function () {
         switch (this.dataset.sap) {
             case "de-kho": sapTheo(theoKhoa(function (el) { return +el.dataset.mucDo; })); break;
             case "kho-de": sapTheo(theoKhoa(function (el) { return -el.dataset.mucDo; })); break;
-            case "tn-truoc": sapTheo(theoKhoa(function (el) { return +el.dataset.loai; })); break;
+            case "tn-truoc": sapTheo(theoKhoa(function (el) { return el.dataset.loai === "2" ? 1 : 0; })); break;
             case "ban-dau": sapTheo(thuTuBanDau); break;
             case "ngau-nhien":
                 for (var k = hienTai.length - 1; k > 0; k--) {

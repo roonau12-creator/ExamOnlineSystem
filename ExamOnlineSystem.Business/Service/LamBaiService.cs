@@ -2,6 +2,7 @@ using ExamOnlineSystem.Business.Service.IService;
 using ExamOnlineSystem.Data;
 using ExamOnlineSystem.Models;
 using ExamOnlineSystem.Models.ViewModels;
+using ExamOnlineSystem.Utility;
 using Microsoft.EntityFrameworkCore;
 
 namespace ExamOnlineSystem.Business.Service;
@@ -9,7 +10,7 @@ namespace ExamOnlineSystem.Business.Service;
 // Làm bài thi: đề được sao chép sang CauHoiLanThi / DapAnLanThi khi bắt đầu nên sửa đề sau đó
 // không ảnh hưởng bài đang làm. Bài làm lưu từng câu (BaiLam + DapAnDaChon), nộp bài thì
 // chấm tự động phần trắc nghiệm; câu tự luận để giảng viên chấm.
-public class LamBaiService : ILamBaiService
+public partial class LamBaiService : ILamBaiService
 {
     // Cho phép lưu / nộp trễ vài giây so với giờ hết hạn (lệch đồng hồ, độ trễ mạng)
     private const int GiaySaiSo = 10;
@@ -24,14 +25,15 @@ public class LamBaiService : ILamBaiService
         _context = context;
     }
 
-    public async Task<(bool Success, string Message, int LanThiId)> BatDauAsync(int sinhVienId, int lichThiId)
+    public async Task<(bool Success, string Message, int LanThiId, bool SaiMatKhau)> BatDauAsync(int sinhVienId,
+        int lichThiId, string? matKhau, bool dongY, bool dongYCamera = false)
     {
         var duThi = await _context.SinhVienDuThis
             .Include(x => x.LichThi)!.ThenInclude(l => l!.DeThi)
             .FirstOrDefaultAsync(x => x.SinhVienId == sinhVienId && x.LichThiId == lichThiId);
         if (duThi?.LichThi?.DeThi == null)
         {
-            return (false, "Bạn không có tên trong danh sách dự thi của kỳ thi này", 0);
+            return (false, "Bạn không có tên trong danh sách dự thi của kỳ thi này", 0, false);
         }
 
         var lichThi = duThi.LichThi;
@@ -40,17 +42,21 @@ public class LamBaiService : ILamBaiService
         var moLuc = DateTime.SpecifyKind(lichThi.ThoiGianBatDau, DateTimeKind.Utc);
         var dongLuc = DateTime.SpecifyKind(lichThi.ThoiGianKetThuc, DateTimeKind.Utc);
 
+        if (lichThi.TinhTrang == TinhTrangLichThi.Nhap)
+        {
+            return (false, "Lịch thi chưa được công bố", 0, false);
+        }
+        if (lichThi.TinhTrang == TinhTrangLichThi.DaHuy)
+        {
+            return (false, $"Lịch thi đã bị hủy: {lichThi.LyDoHuy}", 0, false);
+        }
         if (now < moLuc)
         {
-            return (false, $"Chưa đến giờ thi. Bài thi mở lúc {moLuc.ToLocalTime():HH:mm dd/MM/yyyy}", 0);
-        }
-        if (now >= dongLuc)
-        {
-            return (false, $"Kỳ thi đã kết thúc lúc {dongLuc.ToLocalTime():HH:mm dd/MM/yyyy}", 0);
+            return (false, $"Chưa đến giờ thi. Bài thi mở lúc {moLuc.ToLocalTime():HH:mm dd/MM/yyyy}", 0, false);
         }
         if (!deThi.DaPhatHanh)
         {
-            return (false, "Đề thi chưa được phát hành. Vui lòng báo giảng viên", 0);
+            return (false, "Đề thi chưa được phát hành. Vui lòng báo giảng viên", 0, false);
         }
 
         // Đang làm dở -> tiếp tục đúng lượt đó (hết giờ thì nộp luôn, không mở lại)
@@ -62,17 +68,44 @@ public class LamBaiService : ILamBaiService
         {
             if (await DongNeuHetGioAsync(dangLam, duThi, deThi, dongLuc, now))
             {
-                return (false, "Lượt thi trước của bạn đã hết giờ và được nộp tự động", 0);
+                return (false, "Lượt thi trước của bạn đã hết giờ và được nộp tự động", 0, false);
             }
-            return (true, string.Empty, dangLam.Id);
+            return (true, string.Empty, dangLam.Id, false);
+        }
+        if (now >= dongLuc)
+        {
+            return (false, $"Kỳ thi đã kết thúc lúc {dongLuc.ToLocalTime():HH:mm dd/MM/yyyy}", 0, false);
         }
 
-        if (duThi.TrangThai == 2)
+        // Giới hạn số lượt thi; bị đình chỉ một lượt thì không được thi tiếp
+        var cacLuot = await _context.LanThis
+            .Where(l => l.SinhVienDuThiId == duThi.Id)
+            .Select(l => l.TrangThai)
+            .ToListAsync();
+        if (cacLuot.Contains(QuyTacLuotThi.LanThiBiDinhChi))
         {
-            var biDinhChi = await _context.LanThis.AnyAsync(l => l.SinhVienDuThiId == duThi.Id && l.TrangThai == 3);
-            return (false, biDinhChi
-                ? "Bạn đã bị đình chỉ thi do mở tab khác trong lúc làm bài"
-                : "Bạn đã nộp bài cho kỳ thi này", 0);
+            return (false, "Bạn đã bị đình chỉ thi do vi phạm quy chế trong lúc làm bài", 0, false);
+        }
+        if (!QuyTacLuotThi.ConDuocThi(duThi.TrangThai, cacLuot.Count, false, lichThi.SoLanThiToiDa))
+        {
+            return (false, lichThi.SoLanThiToiDa > 1
+                ? $"Bạn đã dùng hết {lichThi.SoLanThiToiDa} lượt thi của kỳ thi này"
+                : "Bạn đã nộp bài cho kỳ thi này", 0, false);
+        }
+
+        // Điều kiện chỉ hỏi khi mở lượt mới (lượt đang làm dở đã qua kiểm tra này)
+        if (!string.IsNullOrWhiteSpace(lichThi.NoiQuy) && !dongY)
+        {
+            return (false, "Bạn cần đọc và đồng ý với nội quy trước khi vào thi", 0, false);
+        }
+        if (lichThi.MatKhauThi != null && !string.Equals(matKhau?.Trim(), lichThi.MatKhauThi, StringComparison.Ordinal))
+        {
+            return (false, "Mật khẩu vào thi không đúng. Hãy hỏi giám thị tại phòng thi", 0, true);
+        }
+
+        if (lichThi.GiamSatWebcam && !dongYCamera)
+        {
+            return (false, "Kỳ thi này giám sát qua webcam: bạn cần đồng ý cho chụp ảnh trước khi vào thi", 0, false);
         }
 
         // ===== Sao chép đề cho lượt thi mới =====
@@ -83,7 +116,7 @@ public class LamBaiService : ILamBaiService
             .ToListAsync();
         if (cauTrongDe.Count == 0)
         {
-            return (false, "Đề thi chưa có câu hỏi nào. Vui lòng báo giảng viên", 0);
+            return (false, "Đề thi chưa có câu hỏi nào. Vui lòng báo giảng viên", 0, false);
         }
 
         var cauHoiIds = cauTrongDe.Select(c => c.CauHoiId).Distinct().ToList();
@@ -97,6 +130,24 @@ public class LamBaiService : ILamBaiService
                 .ToListAsync())
             .GroupBy(d => d.CauHoiId)
             .ToDictionary(g => g.Key, g => g.ToList());
+
+        // Kỳ thi đặt số câu ít hơn đề: mỗi lượt rút ngẫu nhiên, vẫn theo thứ tự trong đề
+        cauTrongDe = cauTrongDe.Where(c => cauHoiGoc.ContainsKey(c.CauHoiId)).ToList();
+        if (lichThi.SoCauRieng is { } soCau && soCau < cauTrongDe.Count)
+        {
+            var duocChon = cauTrongDe.OrderBy(_ => Random.Shared.Next()).Take(soCau).Select(c => c.Id).ToHashSet();
+            cauTrongDe = cauTrongDe.Where(c => duocChon.Contains(c.Id)).ToList();
+        }
+        // Đổi số câu hoặc tổng điểm thì điểm từng câu được quy đổi để cộng lại đúng tổng điểm của ca thi
+        var diemCau = lichThi.SoCauRieng == null && lichThi.TongDiemRieng == null
+            ? cauTrongDe.ToDictionary(c => c.Id, c => (decimal)c.Diem)
+            : ChiaDiemCau(cauTrongDe, (decimal)lichThi.TongDiemThi(deThi));
+
+        // Trộn câu: câu tự luận chỉ đổi chỗ với câu tự luận để đề kết hợp giữ nguyên bố cục
+        if (lichThi.TronCauHoi)
+        {
+            cauTrongDe = TronTheoNhom(cauTrongDe, c => cauHoiGoc.GetValueOrDefault(c.CauHoiId)?.LoaiCauHoi == 2);
+        }
 
         await using var transaction = await _context.Database.BeginTransactionAsync();
 
@@ -112,6 +163,11 @@ public class LamBaiService : ILamBaiService
             TrangThai = 0
         };
         _context.LanThis.Add(lanThi);
+        GhiNhatKy(lanThi, LoaiNhatKy.VaoThi, $"Bắt đầu lượt thi {lanThi.LanThu}", now);
+        if (lichThi.GiamSatWebcam)
+        {
+            GhiNhatKy(lanThi, LoaiNhatKy.DongYCamera, "Đồng ý cho chụp ảnh qua webcam trong lúc thi", now);
+        }
 
         var thuTu = 0;
         foreach (var c in cauTrongDe)
@@ -128,7 +184,7 @@ public class LamBaiService : ILamBaiService
                 CauHoiGocId = goc.Id,
                 NoiDung = goc.NoiDung,
                 LoaiCauHoi = (short)goc.LoaiCauHoi,
-                Diem = (decimal)c.Diem,
+                Diem = diemCau[c.Id],
                 ThuTu = thuTu
             };
             _context.CauHoiLanThis.Add(cauSnapshot);
@@ -140,6 +196,11 @@ public class LamBaiService : ILamBaiService
 
             // Giữ đúng thứ tự đáp án của đề (đề có thể đã trộn đáp án)
             var theoDe = ThuTuDapAnHelper.SapXep(dapAnGoc.GetValueOrDefault(goc.Id) ?? new List<DapAn>(), c.ThuTuDapAn);
+            // Câu đúng/sai luôn giữ thứ tự "Đúng" rồi "Sai"
+            if (lichThi.TronDapAn && goc.LoaiCauHoi == 1)
+            {
+                theoDe = theoDe.OrderBy(_ => Random.Shared.Next()).ToList();
+            }
             for (var i = 0; i < theoDe.Count; i++)
             {
                 _context.DapAnLanThis.Add(new DapAnLanThi
@@ -174,10 +235,10 @@ public class LamBaiService : ILamBaiService
                 .Select(l => (int?)l.Id)
                 .FirstOrDefaultAsync();
             return daMo == null
-                ? (false, "Không mở được đề thi. Vui lòng thử lại hoặc báo giảng viên", 0)
-                : (true, string.Empty, daMo.Value);
+                ? (false, "Không mở được đề thi. Vui lòng thử lại hoặc báo giảng viên", 0, false)
+                : (true, string.Empty, daMo.Value, false);
         }
-        return (true, string.Empty, lanThi.Id);
+        return (true, string.Empty, lanThi.Id, false);
     }
 
     public async Task<LamBaiVM?> GetBaiLamAsync(int sinhVienId, int lanThiId)
@@ -211,12 +272,20 @@ public class LamBaiService : ILamBaiService
             MaSinhVien = sinhVien?.MaSinhVien ?? "",
             HoTen = sinhVien?.HoTen ?? "",
             MaLop = sinhVien?.MaLop ?? "",
-            ThoiLuong = deThi.ThoiLuong,
-            TongDiem = deThi.TongDiem,
+            ThoiLuong = lichThi.ThoiLuongThi(deThi),
+            TongDiem = lichThi.TongDiemThi(deThi),
             TrangThai = lanThi.TrangThai,
+            KiemTraRoiTab = lichThi.KiemTraRoiTab,
+            SoLanCanhBaoRoiTab = lichThi.SoLanCanhBaoRoiTab,
+            SoLanRoiTab = lanThi.SoLanRoiTab,
+            ChanSaoChep = lichThi.ChanSaoChep,
+            YeuCauToanManHinh = lichThi.YeuCauToanManHinh,
+            GiamSatWebcam = lichThi.GiamSatWebcam,
+            PhutChupAnh = Math.Max(lichThi.PhutChupAnh, 1),
+            PhutBuThem = lanThi.PhutBuThem,
             ThoiGianBatDau = DateTime.SpecifyKind(lanThi.ThoiGianBatDau, DateTimeKind.Utc),
             LichThiKetThuc = DateTime.SpecifyKind(lichThi.ThoiGianKetThuc, DateTimeKind.Utc),
-            HetHan = HetHan(lanThi, deThi, DateTime.SpecifyKind(lichThi.ThoiGianKetThuc, DateTimeKind.Utc))
+            HetHan = HetHan(lanThi, lichThi.ThoiLuongThi(deThi), DateTime.SpecifyKind(lichThi.ThoiGianKetThuc, DateTimeKind.Utc))
         };
 
         // Đáp án đúng KHÔNG ra khỏi tầng này: chỉ dùng để biết câu có nhiều đáp án đúng hay không
@@ -298,7 +367,12 @@ public class LamBaiService : ILamBaiService
             {
                 return (false, $"Bài tự luận của một câu tối đa {KyTuToiDaTuLuan:N0} ký tự", await DemCauDaLamAsync(lanThi.Id));
             }
-            baiLam.NoiDungTraLoi = string.IsNullOrEmpty(noiDung) ? null : noiDung;
+            var moi = string.IsNullOrEmpty(noiDung) ? null : noiDung;
+            if (moi != baiLam.NoiDungTraLoi)
+            {
+                await GhiSuaTuLuanAsync(lanThi, cauHoi.ThuTu, moi?.Length ?? 0, now);
+            }
+            baiLam.NoiDungTraLoi = moi;
         }
         else
         {
@@ -328,6 +402,12 @@ public class LamBaiService : ILamBaiService
             {
                 _context.DapAnDaChons.Add(new DapAnDaChon { BaiLamId = baiLam.Id, DapAnLanThiId = id });
             }
+            // Nhật ký chỉ ghi thao tác, không ghi đáp án nào được chọn (người coi thi không được xem bài làm)
+            if (!hopLe.ToHashSet().SetEquals(daChon.Select(x => x.DapAnLanThiId)))
+            {
+                var viec = daChon.Count == 0 ? "Trả lời" : hopLe.Count == 0 ? "Bỏ chọn" : "Đổi câu trả lời";
+                GhiNhatKy(lanThi, LoaiNhatKy.TraLoi, $"{viec} câu {cauHoi.ThuTu}", now);
+            }
         }
 
         await _context.SaveChangesAsync();
@@ -354,32 +434,90 @@ public class LamBaiService : ILamBaiService
             return (true, "Đã hết giờ làm bài, bài của bạn được nộp tự động");
         }
 
+        if (tuDong && HetHan(lanThi, lichThi.ThoiLuongThi(deThi), dongLuc) - now > TimeSpan.FromSeconds(20))
+        {
+            return (false, "Bạn vẫn còn giờ làm bài, hãy tiếp tục");
+        }
+
         await ChamVaDongAsync(lanThi, duThi, deThi, tuDong ? 2 : 1, now);
         return (true, tuDong ? "Đã hết giờ, bài của bạn được nộp tự động" : "Nộp bài thành công");
     }
 
-    public async Task<(bool Success, string Message)> DinhChiAsync(int sinhVienId, int lanThiId)
+    public async Task<(bool Success, string Message, bool DinhChi, int ConLai)> GhiNhanRoiTabAsync(int sinhVienId,
+        int lanThiId)
     {
         var bo = await LayLanThiAsync(sinhVienId, lanThiId);
         if (bo == null)
         {
-            return (false, "Không tìm thấy lượt thi của bạn");
+            return (false, "Không tìm thấy lượt thi của bạn", false, 0);
         }
         var (lanThi, duThi, lichThi, deThi) = bo.Value;
         var now = DateTime.UtcNow;
         var dongLuc = DateTime.SpecifyKind(lichThi.ThoiGianKetThuc, DateTimeKind.Utc);
 
+        // DinhChi = true nghĩa là trang làm bài phải khóa lại (bài đã đóng)
         if (lanThi.TrangThai != 0)
         {
-            return (true, "Bài thi của bạn đã được đóng trước đó");
+            return (true, "Bài thi của bạn đã được đóng trước đó", true, 0);
         }
         if (await DongNeuHetGioAsync(lanThi, duThi, deThi, dongLuc, now))
         {
-            return (true, "Đã hết giờ làm bài, bài của bạn được nộp tự động");
+            return (true, "Đã hết giờ làm bài, bài của bạn được nộp tự động", true, 0);
+        }
+        if (!lichThi.KiemTraRoiTab)
+        {
+            return (true, string.Empty, false, 0);
         }
 
-        await ChamVaDongAsync(lanThi, duThi, deThi, 3, now);
-        return (true, "Bạn đã bị đình chỉ thi do mở tab khác trong lúc làm bài");
+        lanThi.SoLanRoiTab++;
+        GhiNhatKy(lanThi, LoaiNhatKy.RoiTab, $"Mở hoặc chuyển sang tab, cửa sổ khác (lần {lanThi.SoLanRoiTab})", now);
+        if (lanThi.SoLanRoiTab > lichThi.SoLanCanhBaoRoiTab)
+        {
+            await ChamVaDongAsync(lanThi, duThi, deThi, QuyTacLuotThi.LanThiBiDinhChi, now,
+                "Mở hoặc chuyển sang tab khác trong lúc làm bài quá số lần cho phép");
+            return (true, "Bạn đã bị đình chỉ thi do mở tab khác trong lúc làm bài", true, 0);
+        }
+
+        await _context.SaveChangesAsync();
+        var conLai = lichThi.SoLanCanhBaoRoiTab - lanThi.SoLanRoiTab;
+        return (true, $"Bạn đã rời trang làm bài {lanThi.SoLanRoiTab} lần. " + (conLai > 0
+            ? $"Còn được cảnh báo {conLai} lần nữa."
+            : "Lần tiếp theo bạn sẽ bị đình chỉ thi."), false, conLai);
+    }
+
+    public async Task<List<int>> GetBaiHetGioAsync()
+    {
+        var now = DateTime.UtcNow;
+        var dangMo = await _context.LanThis
+            .Where(l => l.TrangThai == 0)
+            .Select(l => new
+            {
+                l.Id,
+                l.ThoiGianBatDau,
+                ThoiLuong = l.SinhVienDuThi!.LichThi!.ThoiLuongRieng ?? l.SinhVienDuThi.LichThi.DeThi!.ThoiLuong,
+                DongLuc = l.SinhVienDuThi!.LichThi!.ThoiGianKetThuc,
+                l.PhutBuThem
+            })
+            .AsNoTracking()
+            .ToListAsync();
+        return dangMo
+            .Where(x => now > QuyTacLuotThi.HanNop(x.ThoiGianBatDau, x.ThoiLuong, x.DongLuc, x.PhutBuThem).AddSeconds(GiaySaiSo))
+            .Select(x => x.Id)
+            .ToList();
+    }
+
+    public async Task<bool> DongBaiHetGioAsync(int lanThiId)
+    {
+        var lanThi = await _context.LanThis
+            .Include(l => l.SinhVienDuThi)!.ThenInclude(d => d!.LichThi)!.ThenInclude(l => l!.DeThi)
+            .FirstOrDefaultAsync(l => l.Id == lanThiId);
+        var duThi = lanThi?.SinhVienDuThi;
+        if (duThi?.LichThi?.DeThi == null)
+        {
+            return false;
+        }
+        return await DongNeuHetGioAsync(lanThi!, duThi, duThi.LichThi.DeThi,
+            DateTime.SpecifyKind(duThi.LichThi.ThoiGianKetThuc, DateTimeKind.Utc), DateTime.UtcNow);
     }
 
     public async Task<KetQuaLamBaiVM?> GetKetQuaAsync(int sinhVienId, int lanThiId)
@@ -408,16 +546,20 @@ public class LamBaiService : ILamBaiService
             MaSinhVien = await _context.SinhViens.Where(s => s.Id == sinhVienId).Select(s => s.MaSinhVien).FirstOrDefaultAsync() ?? "",
             HoTen = await _context.SinhViens.Where(s => s.Id == sinhVienId).Select(s => s.HoTen).FirstOrDefaultAsync() ?? "",
             TrangThai = lanThi.TrangThai,
+            LyDoDinhChi = lanThi.LyDoDinhChi,
+            DiemDat = lichThi.DiemDat,
+            SoLuotConLai = await SoLuotConLaiAsync(duThi, lichThi),
             ThoiGianBatDau = DateTime.SpecifyKind(lanThi.ThoiGianBatDau, DateTimeKind.Utc),
             ThoiGianNopBai = lanThi.ThoiGianNopBai.HasValue
                 ? DateTime.SpecifyKind(lanThi.ThoiGianNopBai.Value, DateTimeKind.Utc)
                 : null,
-            ThoiLuong = deThi.ThoiLuong,
-            TongDiem = deThi.TongDiem,
+            ThoiLuong = lichThi.ThoiLuongThi(deThi),
+            TongDiem = lichThi.TongDiemThi(deThi),
             SoCau = await _context.CauHoiLanThis.CountAsync(c => c.LanThiId == lanThi.Id),
             SoCauDaLam = await DemCauDaLamAsync(lanThi.Id),
             SoCauTuLuan = await _context.CauHoiLanThis.CountAsync(c => c.LanThiId == lanThi.Id && c.LoaiCauHoi == 2),
-            Diem = lanThi.Diem
+            DaCongBo = lichThi.NgayXacNhanKetQua != null,
+            Diem = lichThi.NgayXacNhanKetQua != null ? lanThi.Diem : null
         };
     }
 
@@ -430,6 +572,32 @@ public class LamBaiService : ILamBaiService
     }
 
     // ===== Dùng chung =====
+
+    // Số lượt còn được mở thêm; bị đình chỉ thì không còn lượt nào
+    private async Task<int> SoLuotConLaiAsync(SinhVienDuThi duThi, LichThi lichThi)
+    {
+        var cacLuot = await _context.LanThis
+            .Where(l => l.SinhVienDuThiId == duThi.Id)
+            .Select(l => l.TrangThai)
+            .ToListAsync();
+        return cacLuot.Contains(QuyTacLuotThi.LanThiBiDinhChi)
+            ? 0
+            : QuyTacLuotThi.SoLuotConLai(duThi.TrangThai, cacLuot.Count(t => t != 0), lichThi.SoLanThiToiDa);
+    }
+
+    // Chia tổng điểm cho các câu theo tỷ lệ điểm trong đề, làm tròn mà tổng vẫn khớp
+    private static Dictionary<int, decimal> ChiaDiemCau(List<CauHoiDeThi> cacCau, decimal tong) =>
+        cacCau.Zip(ChiaDiem.TheoTrongSo(cacCau.Select(c => (decimal)c.Diem).ToList(), tong))
+            .ToDictionary(x => x.First.Id, x => x.Second);
+
+    // Trộn ngẫu nhiên, mỗi phần tử chỉ đổi chỗ với phần tử cùng nhóm
+    private static List<T> TronTheoNhom<T>(List<T> ds, Func<T, bool> nhom)
+    {
+        var hangDoi = ds.GroupBy(nhom)
+            .ToDictionary(g => g.Key, g => new Queue<T>(g.OrderBy(_ => Random.Shared.Next())));
+        return ds.Select(x => hangDoi[nhom(x)].Dequeue()).ToList();
+    }
+
 
     // Lượt thi của chính sinh viên kèm lịch thi và đề thi (có theo dõi để cập nhật được)
     private async Task<(LanThi LanThi, SinhVienDuThi DuThi, LichThi LichThi, DeThi DeThi)?> LayLanThiAsync(int sinhVienId, int lanThiId)
@@ -445,28 +613,28 @@ public class LamBaiService : ILamBaiService
         return (lanThi!, duThi, duThi.LichThi, duThi.LichThi.DeThi);
     }
 
-    // Giờ phải nộp bài: hết thời lượng làm bài, hoặc giờ đóng kỳ thi nếu vào thi muộn
-    private static DateTime HetHan(LanThi lanThi, DeThi deThi, DateTime dongLuc)
-    {
-        var theoThoiLuong = DateTime.SpecifyKind(lanThi.ThoiGianBatDau, DateTimeKind.Utc).AddMinutes(deThi.ThoiLuong);
-        return theoThoiLuong < dongLuc ? theoThoiLuong : dongLuc;
-    }
+    // Giờ phải nộp của một lượt thi
+    private static DateTime HetHan(LanThi lanThi, int thoiLuong, DateTime dongLuc) =>
+        QuyTacLuotThi.HanNop(lanThi.ThoiGianBatDau, thoiLuong, dongLuc, lanThi.PhutBuThem);
 
     // Hết giờ mà lượt thi còn mở -> nộp và chấm tự động. Trả về true nếu vừa đóng lượt thi.
     private async Task<bool> DongNeuHetGioAsync(LanThi lanThi, SinhVienDuThi duThi, DeThi deThi, DateTime dongLuc, DateTime now)
     {
-        if (lanThi.TrangThai != 0 || now <= HetHan(lanThi, deThi, dongLuc).AddSeconds(GiaySaiSo))
+        // duThi.LichThi luôn được nạp kèm lượt thi (xem LayLanThiAsync và BatDauAsync)
+        var thoiLuong = duThi.LichThi!.ThoiLuongThi(deThi);
+        if (lanThi.TrangThai != 0 || now <= HetHan(lanThi, thoiLuong, dongLuc).AddSeconds(GiaySaiSo))
         {
             return false;
         }
-        await ChamVaDongAsync(lanThi, duThi, deThi, 2, HetHan(lanThi, deThi, dongLuc));
+        await ChamVaDongAsync(lanThi, duThi, deThi, 2, HetHan(lanThi, thoiLuong, dongLuc));
         return true;
     }
 
     // Chấm tự động phần trắc nghiệm rồi đóng lượt thi.
-    // trangThai: 1 = sinh viên tự nộp, 2 = hết giờ, 3 = bị đình chỉ. Đề có câu tự luận thì chưa có điểm tổng
-    // (giảng viên chấm sau), nhưng điểm từng câu trắc nghiệm vẫn được ghi lại.
-    private async Task ChamVaDongAsync(LanThi lanThi, SinhVienDuThi duThi, DeThi deThi, int trangThai, DateTime thoiDiemNop)
+    // trangThai: 1 = sinh viên tự nộp, 2 = hết giờ, 3 = bị đình chỉ. Còn câu tự luận chờ chấm thì chưa có
+    // điểm tổng, nhưng điểm từng câu trắc nghiệm vẫn được ghi lại.
+    private async Task ChamVaDongAsync(LanThi lanThi, SinhVienDuThi duThi, DeThi deThi, int trangThai, DateTime thoiDiemNop,
+        string? lyDoDinhChi = null, string? nguoiDinhChi = null)
     {
         var cauHois = await _context.CauHoiLanThis
             .Where(c => c.LanThiId == lanThi.Id)
@@ -483,39 +651,47 @@ public class LamBaiService : ILamBaiService
             .Select(x => new { x.BaiLamId, x.DapAnLanThiId })
             .ToListAsync();
 
-        var coTuLuan = false;
-        decimal tongDiem = 0;
-        foreach (var cauHoi in cauHois)
+        var tungPhan = duThi.LichThi!.TinhDiemTungPhan;
+        foreach (var cauHoi in cauHois.Where(c => c.LoaiCauHoi != 2)) // câu tự luận chờ giám khảo chấm
         {
-            if (cauHoi.LoaiCauHoi == 2)
-            {
-                coTuLuan = true;
-                continue; // chờ giảng viên chấm
-            }
-
             var dung = dapAnDung.Where(d => d.CauHoiLanThiId == cauHoi.Id).Select(d => d.Id).ToHashSet();
             var baiLam = baiLams.FirstOrDefault(b => b.CauHoiLanThiId == cauHoi.Id);
-            var chon = baiLam == null
-                ? new HashSet<int>()
-                : daChon.Where(x => x.BaiLamId == baiLam.Id).Select(x => x.DapAnLanThiId).ToHashSet();
-
-            // Đúng khi chọn đủ và chỉ các đáp án đúng (câu nhiều đáp án phải chọn hết)
-            var diem = dung.Count > 0 && chon.SetEquals(dung) ? cauHoi.Diem : 0m;
-            tongDiem += diem;
-            if (baiLam != null)
+            if (baiLam == null)
             {
-                baiLam.Diem = diem;
-                baiLam.NgayCapNhat = thoiDiemNop;
+                continue; // bỏ trống: 0 điểm
             }
+            var chon = daChon.Where(x => x.BaiLamId == baiLam.Id).Select(x => x.DapAnLanThiId).ToHashSet();
+            baiLam.Diem = QuyTacChamDiem.DiemTracNghiem(cauHoi.Diem, dung, chon, tungPhan);
+            baiLam.NgayCapNhat = thoiDiemNop;
         }
 
         lanThi.TrangThai = trangThai;
         lanThi.ThoiGianNopBai = thoiDiemNop;
-        lanThi.Diem = coTuLuan ? null : Math.Round((double)tongDiem, 2);
+        lanThi.MatKetNoi = false;
+        if (trangThai == QuyTacLuotThi.LanThiBiDinhChi)
+        {
+            lanThi.LyDoDinhChi = lyDoDinhChi;
+            GhiNhatKy(lanThi, LoaiNhatKy.DinhChi, $"Đình chỉ thi: {lyDoDinhChi}", thoiDiemNop, nguoiDinhChi);
+        }
+        else
+        {
+            GhiNhatKy(lanThi, trangThai == 2 ? LoaiNhatKy.HetGio : LoaiNhatKy.NopBai,
+                trangThai == 2 ? "Hết giờ, bài được nộp tự động" : "Nộp bài", thoiDiemNop);
+        }
+        // Còn câu tự luận đã trả lời thì chưa có điểm tổng
+        lanThi.Diem = QuyTacChamDiem.TongDiem(cauHois.Select(c =>
+        {
+            var baiLam = baiLams.FirstOrDefault(b => b.CauHoiLanThiId == c.Id);
+            return (c.LoaiCauHoi == 2, !string.IsNullOrEmpty(baiLam?.NoiDungTraLoi), baiLam?.Diem);
+        }));
 
         duThi.TrangThai = 2;
         duThi.ThoiGianNopBai = thoiDiemNop;
-        duThi.Diem = lanThi.Diem;
+        // Điểm chính thức là điểm cao nhất trong các lượt đã có điểm
+        var diemLuotKhac = await _context.LanThis
+            .Where(l => l.SinhVienDuThiId == duThi.Id && l.Id != lanThi.Id)
+            .MaxAsync(l => l.Diem);
+        duThi.Diem = new[] { diemLuotKhac, lanThi.Diem }.Max();
 
         await _context.SaveChangesAsync();
     }

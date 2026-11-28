@@ -1,0 +1,146 @@
+@using ExamOnlineSystem.Models.ViewModels
+@model DangNhapThatBaiTrangVM
+@{
+    ViewData["Title"] = "Đăng nhập thất bại";
+}
+
+<style>
+    .bm-bang { font-variant-numeric: tabular-nums; }
+    .bm-dai { word-break: break-all; }
+</style>
+
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+    <div>
+        <h3 class="text-black-50 mb-1"><i class="bi bi-person-x"></i> Đăng nhập thất bại</h3>
+        <div class="small text-muted">
+            @Model.TongLan.ToString("N0") lần thất bại · @Model.SoIp.ToString("N0") địa chỉ IP ·
+            @Model.SoEmail.ToString("N0") email · trong @KhoangBaoMat.Ten(Model.SoGio) qua ·
+            cập nhật @Model.CapNhatLuc.ToLocalTime().ToString("dd/MM/yyyy HH:mm:ss")
+        </div>
+    </div>
+    <a asp-action="DangNhapThatBai" asp-route-soGio="@Model.SoGio" asp-route-ip="@Model.DiaChiIp"
+       asp-route-soLanToiThieu="@Model.SoLanToiThieu" class="btn btn-outline-secondary">
+        <i class="bi bi-arrow-clockwise"></i> Làm mới
+    </a>
+</div>
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <ul class="nav nav-pills">
+        @foreach (var k in KhoangBaoMat.TatCa)
+        {
+            var dangChon = Model.SoGio == k.SoGio;
+            <li class="nav-item">
+                <a class="nav-link @(dangChon ? "active" : "")" aria-current="@(dangChon ? "page" : null)"
+                   asp-action="DangNhapThatBai" asp-route-soGio="@k.SoGio" asp-route-ip="@Model.DiaChiIp"
+                   asp-route-soLanToiThieu="@Model.SoLanToiThieu">@k.Ten</a>
+            </li>
+        }
+    </ul>
+    <form asp-action="DangNhapThatBai" method="get" class="d-flex flex-wrap align-items-center gap-2">
+        <input type="hidden" name="soGio" value="@Model.SoGio"/>
+        <label for="ip" class="small">Địa chỉ IP</label>
+        <input type="text" id="ip" name="ip" value="@Model.DiaChiIp" placeholder="Tất cả"
+               class="form-control form-control-sm" style="width:180px"/>
+        <label for="soLanToiThieu" class="small">Số lần từ</label>
+        <input type="number" id="soLanToiThieu" name="soLanToiThieu" value="@Model.SoLanToiThieu" min="1" required
+               class="form-control form-control-sm" style="width:90px"/>
+        <button type="submit" class="btn btn-sm btn-primary">Lọc</button>
+        <a asp-action="DangNhapThatBai" class="btn btn-sm btn-outline-secondary">Bỏ lọc</a>
+    </form>
+</div>
+
+<div class="card shadow-sm mb-3 @(Model.IpNhieuLan.Count > 0 ? "border-warning" : "")">
+    <div class="card-body">
+        <h5 class="card-title mb-1">
+            IP thử đăng nhập nhiều lần
+            @if (Model.IpNhieuLan.Count > 0)
+            {
+                <span class="badge text-bg-warning ms-1">@Model.IpNhieuLan.Count</span>
+            }
+        </h5>
+        <p class="small text-muted">
+            IP thất bại từ @Model.SoLanToiThieu.ToString("N0") lần trở lên trong khoảng đang xem. Thử nhiều email
+            khác nhau là dấu hiệu dò tài khoản.
+        </p>
+        <div class="table-responsive">
+            <table class="table table-sm table-hover align-middle bm-bang" data-ten="địa chỉ IP" style="width:100%">
+                <thead class="table-light">
+                <tr>
+                    <th>Địa chỉ IP</th>
+                    <th class="text-end">Số lần thất bại</th>
+                    <th class="text-end">Số email đã thử</th>
+                    <th>Lần đầu</th>
+                    <th>Lần cuối</th>
+                    <th>Thao tác</th>
+                </tr>
+                </thead>
+                <tbody>
+                @foreach (var d in Model.IpNhieuLan)
+                {
+                    <tr>
+                        <td>
+                            @if (d.DiaChi.Length > 0)
+                            {
+                                <a asp-action="DangNhapThatBai" asp-route-soGio="@Model.SoGio" asp-route-ip="@d.DiaChi"
+                                   asp-route-soLanToiThieu="@Model.SoLanToiThieu"
+                                   title="Chỉ xem IP này"><code>@d.DiaChi</code></a>
+                            }
+                            else
+                            {
+                                <span class="text-muted">Không xác định</span>
+                            }
+                        </td>
+                        <td class="text-end">@d.SoLan</td>
+                        <td class="text-end">@d.SoEmail</td>
+                        <td data-order="@d.LanDau.Ticks">@d.LanDau.ToLocalTime().ToString("dd/MM/yyyy HH:mm:ss")</td>
+                        <td data-order="@d.LanCuoi.Ticks">@d.LanCuoi.ToLocalTime().ToString("dd/MM/yyyy HH:mm:ss")</td>
+                        <td><partial name="_NutChanIp" model="(d.DiaChi, d.DaChan)"/></td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="card shadow-sm">
+    <div class="card-body">
+        <h5 class="card-title mb-1">Từng lần đăng nhập thất bại</h5>
+        <p class="small text-muted">
+            @if (Model.TongLan > Model.Luots.Count)
+            {
+                @:Chỉ hiện @Model.Luots.Count.ToString("N0") lần mới nhất.
+            }
+            Mật khẩu đã nhập không được lưu.
+        </p>
+        <div class="table-responsive">
+            <table class="table table-sm table-hover align-middle bm-bang" data-ten="lần thử" style="width:100%">
+                <thead class="table-light">
+                <tr>
+                    <th>Thời gian</th>
+                    <th>Địa chỉ IP</th>
+                    <th>Email đã nhập</th>
+                    <th>Lý do</th>
+                    <th>Trình duyệt (User-Agent)</th>
+                </tr>
+                </thead>
+                <tbody>
+                @foreach (var l in Model.Luots)
+                {
+                    <tr>
+                        <td data-order="@l.ThoiGian.Ticks">@l.ThoiGian.ToLocalTime().ToString("dd/MM/yyyy HH:mm:ss")</td>
+                        <td><code>@l.IpAddress</code></td>
+                        <td class="bm-dai">@l.Email</td>
+                        <td>@LoaiCanhBaoLabel.LyDo(l.LyDo)</td>
+                        <td class="small text-muted bm-dai">@l.UserAgent</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/baomat.js" asp-append-version="true"></script>
+}

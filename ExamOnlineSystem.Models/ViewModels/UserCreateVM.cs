@@ -25,9 +25,10 @@ public abstract class UserFormVM
     [Display(Name = "Khoa công tác")]
     public int KhoaId { get; set; }
 
+    // Một tài khoản có thể giữ nhiều vai trò
     [Display(Name = "Vai trò")]
-    [Required(ErrorMessage = "Vui lòng chọn vai trò")]
-    public string VaiTro { get; set; } = string.Empty;
+    [MinLength(1, ErrorMessage = "Vui lòng chọn ít nhất một vai trò")]
+    public List<string> VaiTros { get; set; } = new();
 }
 
 // Form thêm tài khoản: cần mật khẩu ban đầu

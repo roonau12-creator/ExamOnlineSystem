@@ -1,213 +1,282 @@
-@using ExamOnlineSystem.Models.ViewModels
 @model SinhVienDetailVM?
 @{
-    ViewData["Title"] = "Trang chủ sinh viên";
+    ViewData["Title"] = "Trang chủ";
+    ViewData["Nav"] = "dashboard";
+    ViewData["Breadcrumb"] = new[] { new MucDuongDan("Trang chủ") };
     var now = DateTime.UtcNow;
-
-    // "còn 2 ngày", "còn 3 giờ 15 phút"... cho lịch thi sắp tới / đang diễn ra
-    string ConLai(DateTime moc)
-    {
-        var tg = moc - now;
-        if (tg.TotalDays >= 1) return $"còn {(int)tg.TotalDays} ngày {tg.Hours} giờ";
-        if (tg.TotalHours >= 1) return $"còn {(int)tg.TotalHours} giờ {tg.Minutes} phút";
-        return $"còn {Math.Max(1, (int)Math.Ceiling(tg.TotalMinutes))} phút";
-    }
 }
 
 @if (Model == null)
 {
-    <div class="container-xl py-4">
-        <div class="alert alert-warning">
-            <i class="bi bi-exclamation-triangle"></i> Tài khoản của bạn chưa được gắn với hồ sơ sinh viên nào.
-            Vui lòng liên hệ phòng đào tạo.
-        </div>
-    </div>
+    <partial name="~/Areas/Customer/Views/HoSo/KhongCoHoSo.cshtml" />
     return;
 }
 
 @{
     var sv = Model.SinhVien;
-    // Đang diễn ra: trong khung giờ thi và chưa nộp bài
-    var dangDienRa = Model.LichThis
-        .Where(l => l.ThoiGianBatDau <= now && now < l.ThoiGianKetThuc && l.TrangThai != 2)
-        .OrderBy(l => l.ThoiGianKetThuc).ToList();
-    var sapToi = Model.LichThis.Where(l => l.ThoiGianBatDau > now).OrderBy(l => l.ThoiGianBatDau).ToList();
-    var coDiem = Model.LichThis.Where(l => l.DiemHe10.HasValue).OrderBy(l => l.ThoiGianBatDau).ToList();
-    var lhpNamNay = Model.LopHocPhans.Where(l => l.LaNamHienTai).ToList();
-    var diemTB = coDiem.Count > 0 ? coDiem.Average(l => l.DiemHe10!.Value) : (double?)null;
-    var ketQuaGanDay = coDiem.TakeLast(8).ToList();
+    var lich = Model.LichThis;
+    var conHieuLuc = lich.Where(l => !l.DaHuy).ToList();
+    var dangDienRa = conHieuLuc.Where(l => HienThiCong.VaoThiDuoc(l, now)).OrderBy(l => l.DongLuc).ToList();
+    var sapToi = conHieuLuc
+        .Where(l => HienThiCong.TrangThai(l, now) is TrangThaiLichSV.SapDienRa or TrangThaiLichSV.DangDienRa)
+        .OrderBy(l => l.ThoiGianBatDau).ToList();
+    var daThi = conHieuLuc.Where(l => l.SoLuotDaDong > 0 || l.TrangThai == 2).ToList();
+    var coKetQua = daThi.Where(l => l.DaCongBo && l.Dat != null).ToList();
+    var soDat = coKetQua.Count(l => l.Dat == true);
+    var soTruot = coKetQua.Count(l => l.Dat == false);
+    var ketQuaGanDay = coKetQua.OrderByDescending(l => l.ThoiGianBatDau).Take(5).ToList();
+    var bieuDo = coKetQua.OrderBy(l => l.ThoiGianBatDau).TakeLast(10).ToList();
+    var homNay = DateTime.Now;
+    string HaiSo(int n) => n.ToString("00");
 }
-
-@* Layout công khai không bọc nội dung trong container -> tự bọc để có lề, không tràn ngang *@
-<div class="container-xl py-4">
 
 @* ===== Lời chào ===== *@
-<div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-4">
-    <div>
-        <h3 class="mb-1">Xin chào, @sv.HoTen</h3>
-        <div class="text-muted small">
-            Mã SV: @sv.MaSinhVien · Lớp: @(sv.Lop?.MaLop ?? "—") · @(sv.Khoa?.TenKhoa ?? "")
-        </div>
+@{
+    // Tên gọi: chữ cuối của họ tên (Lê Hoàng Long → Long)
+    var tenGoi = sv.HoTen?.Split(' ', StringSplitOptions.RemoveEmptyEntries).LastOrDefault() ?? sv.HoTen;
+    var keTiep = sapToi.FirstOrDefault(l => l.ThoiGianBatDau > now);
+}
+<section class="ax-hello mb-4" aria-labelledby="loiChao">
+    <div class="ax-hello-main">
+        <p class="ax-hello-date">@HienThiCong.Thu(homNay), @homNay.ToString("dd/MM/yyyy")</p>
+        <h1 id="loiChao" class="ax-hello-title">Chào @tenGoi</h1>
+        <p class="ax-hello-meta">
+            <span>@sv.MaSinhVien</span>
+            <span>@(sv.Khoa?.TenKhoa ?? "—")</span>
+            <span>Lớp @(sv.Lop?.MaLop ?? "—")</span>
+        </p>
     </div>
-    <div class="text-muted small"><i class="bi bi-calendar3"></i> @DateTime.Now.ToString("dddd, dd/MM/yyyy", new System.Globalization.CultureInfo("vi-VN"))</div>
-</div>
+    @if (keTiep != null)
+    {
+        <div class="ax-hello-next">
+            <span class="ax-hello-next-label">Kỳ thi kế tiếp</span>
+            <span class="ax-hello-next-value">@keTiep.TenMonHoc</span>
+            <span class="ax-hello-next-time">@keTiep.ThoiGianBatDau.ToLocalTime().ToString("HH:mm dd/MM") · @HienThiCong.ConLai(keTiep.ThoiGianBatDau, now)</span>
+        </div>
+    }
+</section>
 
-@* ===== Bài thi đang diễn ra ===== *@
+@* ===== Bài thi đang mở ===== *@
 @foreach (var lt in dangDienRa)
 {
-    <div class="alert alert-warning d-flex flex-wrap align-items-center gap-2" role="alert">
-        <i class="bi bi-alarm fs-4"></i>
-        <div class="flex-grow-1">
-            <strong>Đang diễn ra:</strong> <a asp-controller="LichThi" asp-action="ChiTiet" asp-route-id="@lt.LichThiId" class="alert-link">@lt.TenLichThi</a>
-            <div class="small">Kết thúc lúc @lt.ThoiGianKetThuc.ToLocalTime().ToString("HH:mm") (@ConLai(lt.ThoiGianKetThuc))</div>
+    <div class="sp-card mb-3 border-warning" style="border-left: 4px solid var(--sp-warning)">
+        <div class="sp-card-body d-flex flex-wrap align-items-center gap-3 py-3">
+            <span class="sp-stat-icon sp-tone-orange"><i class="bi bi-alarm"></i></span>
+            <div class="flex-grow-1 min-w-0">
+                <div class="fw-semibold">@lt.TenLichThi đang mở</div>
+                <div class="small text-muted">Đóng lúc @lt.DongLuc.ToLocalTime().ToString("HH:mm") (@HienThiCong.ConLai(lt.DongLuc, now)) · @lt.ThoiLuong phút làm bài</div>
+            </div>
+            <a asp-controller="LichThi" asp-action="XacNhan" asp-route-id="@lt.LichThiId" class="btn btn-primary">
+                <i class="bi bi-play-circle me-1"></i>@(lt.TrangThai == 1 ? "Tiếp tục làm bài" : "Vào thi")
+            </a>
         </div>
-        <span class="badge text-bg-dark">@KetQuaLabel.TenTrangThai(lt.TrangThai)</span>
-        <a asp-controller="LichThi" asp-action="XacNhan" asp-route-id="@lt.LichThiId" class="btn btn-sm btn-success"><i class="bi bi-box-arrow-in-right"></i> Vào thi</a>
     </div>
 }
 
-@* ===== Chỉ số chính ===== *@
+@* ===== Chỉ số ===== *@
 <div class="row g-3 mb-4">
-    <div class="col-6 col-lg-3">
-        <div class="card border-primary h-100"><div class="card-body py-3">
-            <div class="text-muted small"><i class="bi bi-calendar-event"></i> Lịch thi sắp tới</div>
-            <div class="fs-3 fw-bold">@sapToi.Count</div>
-            <div class="small text-muted">@(sapToi.Count > 0 ? "Gần nhất " + sapToi[0].ThoiGianBatDau.ToLocalTime().ToString("dd/MM HH:mm") : "Chưa có lịch mới")</div>
-        </div></div>
+    <div class="col-6 col-xl-3">
+        <partial name="_TheChiSo" model='new TheChiSoVM("Kỳ thi sắp tới", HaiSo(sapToi.Count), "bi-calendar-event", "blue",
+            sapToi.Count > 0 ? "Gần nhất " + sapToi[0].ThoiGianBatDau.ToLocalTime().ToString("dd/MM HH:mm") : "Chưa có lịch mới")' />
     </div>
-    <div class="col-6 col-lg-3">
-        <div class="card border-primary h-100"><div class="card-body py-3">
-            <div class="text-muted small"><i class="bi bi-check2-circle"></i> Bài thi đã có điểm</div>
-            <div class="fs-3 fw-bold">@coDiem.Count<span class="fs-6 text-muted fw-normal"> / @Model.LichThis.Count</span></div>
-            <div class="small text-muted">@Model.LanThis.Count lượt làm bài</div>
-        </div></div>
+    <div class="col-6 col-xl-3">
+        <partial name="_TheChiSo" model='new TheChiSoVM("Đã hoàn thành", HaiSo(daThi.Count), "bi-file-earmark-check", "green", $"{Model.LanThis.Count(l => l.TrangThai != 0)} lượt làm bài")' />
     </div>
-    <div class="col-6 col-lg-3">
-        <div class="card border-primary h-100"><div class="card-body py-3">
-            <div class="text-muted small"><i class="bi bi-graph-up"></i> Điểm trung bình</div>
-            <div class="fs-3 fw-bold">@(diemTB?.ToString("0.00") ?? "—")<span class="fs-6 text-muted fw-normal"> / 10</span></div>
-            <div class="small text-muted">@(diemTB.HasValue ? KetQuaLabel.XepLoai(diemTB) : "Chưa có điểm")</div>
-        </div></div>
+    <div class="col-6 col-xl-3">
+        <partial name="_TheChiSo" model='new TheChiSoVM("Đạt", HaiSo(soDat), "bi-award", "green",
+            coKetQua.Count > 0 ? $"{soDat * 100 / coKetQua.Count}% bài đã có kết quả" : "Chưa có kết quả")' />
     </div>
-    <div class="col-6 col-lg-3">
-        <div class="card border-primary h-100"><div class="card-body py-3">
-            <div class="text-muted small"><i class="bi bi-journal-text"></i> Lớp học phần năm nay</div>
-            <div class="fs-3 fw-bold">@lhpNamNay.Count</div>
-            <div class="small text-muted">@lhpNamNay.Sum(l => l.SoTinChi) tín chỉ</div>
-        </div></div>
+    <div class="col-6 col-xl-3">
+        <partial name="_TheChiSo" model='new TheChiSoVM("Không đạt", HaiSo(soTruot), "bi-exclamation-circle", "red",
+            soTruot > 0 ? "Xem để gửi phúc khảo" : "Tốt lắm, tiếp tục nhé")' />
     </div>
 </div>
 
 <div class="row g-3">
-    @* ===== Lịch thi sắp tới ===== *@
-    <div class="col-lg-6">
-        <div class="card shadow-sm h-100">
-            <div class="card-header bg-white d-flex justify-content-between align-items-center">
-                <h5 class="mb-0"><i class="bi bi-calendar-event"></i> Lịch thi sắp tới</h5>
-                <a asp-controller="LichThi" asp-action="Index" class="small">Xem tất cả <i class="bi bi-arrow-right"></i></a>
+    <div class="col-xl-8 d-flex flex-column gap-3">
+        @* ===== Kỳ thi sắp tới ===== *@
+        <section class="sp-card" aria-labelledby="ttSapToi">
+            <div class="sp-card-header">
+                <h2 class="sp-card-title" id="ttSapToi"><i class="bi bi-calendar-event"></i> Kỳ thi sắp tới</h2>
+                <a asp-controller="LichThi" asp-action="Index" class="sp-card-link">Xem lịch thi <i class="bi bi-arrow-right"></i></a>
             </div>
-            <div class="list-group list-group-flush">
-                @if (sapToi.Count == 0)
-                {
-                    <div class="list-group-item text-muted"><i class="bi bi-info-circle"></i> Bạn chưa có lịch thi sắp tới.</div>
-                }
-                @foreach (var lt in sapToi.Take(5))
-                {
-                    var bd = lt.ThoiGianBatDau.ToLocalTime();
-                    <div class="list-group-item d-flex gap-3 align-items-center">
-                        <div class="text-center border rounded px-2 py-1" style="min-width:58px">
-                            <div class="small text-muted text-uppercase" style="font-size:11px">Th @bd.Month</div>
-                            <div class="fs-5 fw-bold lh-1">@bd.Day.ToString("00")</div>
-                        </div>
-                        <div class="flex-grow-1">
-                            <a asp-controller="LichThi" asp-action="ChiTiet" asp-route-id="@lt.LichThiId" class="fw-semibold text-decoration-none">@lt.TenLichThi</a>
-                            <div class="small text-muted">
-                                @bd.ToString("HH:mm") – @lt.ThoiGianKetThuc.ToLocalTime().ToString("HH:mm") · @lt.TenDeThi
-                            </div>
-                        </div>
-                        <span class="badge text-bg-light border text-nowrap">@ConLai(lt.ThoiGianBatDau)</span>
-                    </div>
-                }
+            @if (sapToi.Count == 0)
+            {
+                <partial name="_TrangThaiRong" model='new TrangThaiRongVM("bi-calendar-x", "Chưa có kỳ thi sắp tới", "Lịch thi mới sẽ xuất hiện tại đây khi được xếp.")' />
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table sp-table sp-table-stack align-middle">
+                        <thead>
+                            <tr>
+                                <th>Mã</th>
+                                <th>Kỳ thi</th>
+                                <th>Ngày thi</th>
+                                <th>Giờ</th>
+                                <th>Thời lượng</th>
+                                <th>Trạng thái</th>
+                                <th class="text-end">Thao tác</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var lt in sapToi.Take(5))
+                            {
+                                var bd = lt.ThoiGianBatDau.ToLocalTime();
+                                var tt = HienThiCong.TrangThai(lt, now);
+                                var vaoThi = HienThiCong.VaoThiDuoc(lt, now);
+                                var chiTiet = HienThiCong.ChiTietJson(lt, now, Url.Action("ChiTiet", "LichThi", new { id = lt.LichThiId })!, Url.Action("XacNhan", "LichThi", new { id = lt.LichThiId })!);
+                                <tr>
+                                    <td data-label="Mã"><span class="sp-code">@lt.MaLichThi</span></td>
+                                    <td class="sp-td-main">
+                                        <div class="fw-semibold">@lt.TenLichThi</div>
+                                        <div class="small text-muted">@lt.TenMonHoc</div>
+                                    </td>
+                                    <td data-label="Ngày thi" class="text-nowrap">@bd.ToString("dd/MM/yyyy")</td>
+                                    <td data-label="Giờ" class="text-nowrap tabular">@bd.ToString("HH:mm")</td>
+                                    <td data-label="Thời lượng" class="text-nowrap">@lt.ThoiLuong phút</td>
+                                    <td data-label="Trạng thái"><span class="@HienThiCong.LopBadge(tt)">@HienThiCong.Ten(tt)</span></td>
+                                    <td class="text-end sp-td-actions">
+                                        <div class="d-flex gap-2 justify-content-end">
+                                            <button type="button" class="btn btn-light btn-sm text-nowrap" data-sp-detail="#mdChiTietLich" data-id="@lt.LichThiId" data-detail="@System.Text.Json.JsonSerializer.Serialize(chiTiet)">
+                                                <i class="bi bi-eye me-1"></i>Chi tiết
+                                            </button>
+                                            @if (vaoThi)
+                                            {
+                                                <a asp-controller="LichThi" asp-action="XacNhan" asp-route-id="@lt.LichThiId" class="btn btn-primary btn-sm text-nowrap"><i class="bi bi-play-fill"></i> Vào thi</a>
+                                            }
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+
+        @* ===== Kết quả gần đây ===== *@
+        <section class="sp-card" aria-labelledby="ttKetQua">
+            <div class="sp-card-header">
+                <h2 class="sp-card-title" id="ttKetQua"><i class="bi bi-award"></i> Kết quả gần đây</h2>
+                <a asp-controller="KetQuaThi" asp-action="Index" class="sp-card-link">Tất cả kết quả <i class="bi bi-arrow-right"></i></a>
             </div>
-        </div>
+            @if (ketQuaGanDay.Count == 0)
+            {
+                <partial name="_TrangThaiRong" model='new TrangThaiRongVM("bi-clipboard-data", "Chưa có kết quả", "Điểm sẽ hiện sau khi bài thi được chấm và công bố.")' />
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table sp-table sp-table-stack align-middle">
+                        <thead>
+                            <tr>
+                                <th>Kỳ thi</th>
+                                <th>Ngày thi</th>
+                                <th class="text-center">Điểm</th>
+                                <th class="text-center">Kết quả</th>
+                                <th class="text-end">Thao tác</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var lt in ketQuaGanDay)
+                            {
+                                <tr>
+                                    <td class="sp-td-main">
+                                        <div class="fw-semibold">@lt.TenLichThi</div>
+                                        <div class="small text-muted">@lt.TenMonHoc</div>
+                                    </td>
+                                    <td data-label="Ngày thi" class="text-nowrap">@lt.ThoiGianBatDau.ToLocalTime().ToString("dd/MM/yyyy")</td>
+                                    <td data-label="Điểm" class="text-center text-nowrap tabular">
+                                        <strong>@lt.Diem!.Value.ToString("0.##")</strong><span class="text-muted">/@lt.TongDiem.ToString("0.##")</span>
+                                    </td>
+                                    <td data-label="Kết quả" class="text-center"><span class="@HienThiCong.LopKetQua(lt.Dat)">@HienThiCong.TenKetQua(lt.Dat)</span></td>
+                                    <td class="text-end sp-td-actions">
+                                        @if (lt.LanThiMoiNhatId is { } lanId)
+                                        {
+                                            <a asp-controller="KetQuaThi" asp-action="Bai" asp-route-id="@lanId" class="btn btn-light btn-sm text-nowrap"><i class="bi bi-bar-chart me-1"></i>Chi tiết</a>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+
+        @* ===== Biểu đồ điểm ===== *@
+        @if (bieuDo.Count >= 2)
+        {
+            <section class="sp-card" aria-labelledby="ttBieuDo">
+                <div class="sp-card-header">
+                    <h2 class="sp-card-title" id="ttBieuDo"><i class="bi bi-graph-up"></i> Diễn biến điểm (thang 10)</h2>
+                    <span class="small text-muted">@bieuDo.Count bài gần nhất</span>
+                </div>
+                <div class="sp-card-body">
+                    <div style="height:240px"><canvas id="bdDiem" role="img" aria-label="Biểu đồ điểm thang 10 của các bài thi gần đây"></canvas></div>
+                </div>
+            </section>
+        }
     </div>
 
-    @* ===== Điểm các bài thi gần đây (thang 10) ===== *@
-    <div class="col-lg-6">
-        <div class="card shadow-sm h-100">
-            <div class="card-header bg-white d-flex justify-content-between align-items-center">
-                <h5 class="mb-0"><i class="bi bi-bar-chart"></i> Điểm các bài thi gần đây</h5>
-                <a asp-controller="KetQuaThi" asp-action="Index" class="small">Xem tất cả <i class="bi bi-arrow-right"></i></a>
+    <div class="col-xl-4 d-flex flex-column gap-3">
+        @* ===== Lịch thi tháng ===== *@
+        <section class="sp-card" aria-labelledby="ttLich">
+            <div class="sp-card-header">
+                <h2 class="sp-card-title" id="ttLich"><i class="bi bi-calendar3"></i> Lịch thi</h2>
             </div>
-            <div class="card-body">
-                @if (ketQuaGanDay.Count == 0)
-                {
-                    <p class="text-muted mb-0"><i class="bi bi-info-circle"></i> Chưa có bài thi nào có điểm.</p>
-                }
-                else
-                {
-                    @* Một chuỗi số liệu -> một màu; con số dùng màu chữ, không dùng màu cột *@
-                    <ul class="list-unstyled mb-0 bieu-do-diem" aria-label="Điểm thang 10 của các bài thi gần đây">
-                        @foreach (var lt in ketQuaGanDay)
-                        {
-                            var d = lt.DiemHe10!.Value;
-                            var tip = $"{lt.TenLichThi}: {lt.Diem:0.##}/{lt.TongDiem:0.##} điểm ({d:0.00}/10, {KetQuaLabel.XepLoai(d)})";
-                            <li class="dong-diem" title="@tip">
-                                <div class="d-flex justify-content-between small mb-1 gap-2">
-                                    <span class="text-truncate">@lt.TenLichThi</span>
-                                    <span class="fw-semibold text-nowrap">@d.ToString("0.00")</span>
-                                </div>
-                                <div class="ray-diem" role="img" aria-label="@tip">
-                                    <div class="cot-diem" style="width:@((d * 10).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture))%"></div>
-                                </div>
-                            </li>
-                        }
-                    </ul>
-                    <div class="d-flex justify-content-between small text-muted mt-2"><span>0</span><span>5</span><span>10</span></div>
-                }
+            <div class="sp-card-body">
+                <partial name="_LichThiJson" model='new LichJsonVM("lichDashboard", lich)' />
+                <div data-sp-calendar data-source="#lichDashboard" data-size="mini"></div>
             </div>
-        </div>
-    </div>
+        </section>
 
-    @* ===== Lớp học phần đang học ===== *@
-    <div class="col-12">
-        <div class="card shadow-sm">
-            <div class="card-header bg-white">
-                <h5 class="mb-0"><i class="bi bi-journal-text"></i> Lớp học phần đang học</h5>
+        @* ===== Lối tắt ===== *@
+        <section class="sp-card" aria-labelledby="ttLoiTat">
+            <div class="sp-card-header"><h2 class="sp-card-title" id="ttLoiTat"><i class="bi bi-lightning-charge"></i> Lối tắt</h2></div>
+            <div class="sp-card-body d-grid gap-2">
+                <a asp-controller="LichThi" asp-action="CoTheThi" class="btn btn-light text-start"><i class="bi bi-journal-check me-2 text-primary"></i>Kỳ thi có thể tham gia</a>
+                <a asp-controller="BaiThi" asp-action="Index" class="btn btn-light text-start"><i class="bi bi-collection me-2 text-primary"></i>Bài thi của tôi</a>
+                <a asp-controller="PhucKhao" asp-action="Create" class="btn btn-light text-start"><i class="bi bi-arrow-repeat me-2 text-primary"></i>Gửi yêu cầu phúc khảo</a>
+                <a asp-controller="HoSo" asp-action="Index" class="btn btn-light text-start"><i class="bi bi-person-circle me-2 text-primary"></i>Hồ sơ cá nhân</a>
             </div>
-            <div class="card-body">
-                @if (lhpNamNay.Count == 0)
-                {
-                    <p class="text-muted mb-0"><i class="bi bi-info-circle"></i> Bạn chưa có lớp học phần nào trong năm học hiện tại.</p>
-                }
-                else
-                {
-                    <div class="row g-2">
-                        @foreach (var l in lhpNamNay)
-                        {
-                            <div class="col-md-6 col-xl-4">
-                                <div class="border rounded p-2 h-100">
-                                    <div class="fw-semibold">@l.TenHocPhan</div>
-                                    <div class="small text-muted">
-                                        @l.MaLopHocPhan · @l.SoTinChi TC · @ExamOnlineSystem.Utility.LopHocPhanLabel.TenHocKy(l.HocKy)
-                                    </div>
-                                    <div class="small"><i class="bi bi-person-badge"></i> @(l.GiaoVienPhuTrach ?? "Chưa phân công giảng viên")</div>
-                                </div>
-                            </div>
-                        }
-                    </div>
-                }
-            </div>
-        </div>
+        </section>
     </div>
 </div>
 
-</div>
+<partial name="_ChiTietLichModal" model='new ChiTietLichModalVM("mdChiTietLich")' />
 
-<style>
-    /* Thanh điểm: rãnh nhạt, cột mảnh bo 4px, một màu (primary) */
-    .bieu-do-diem .dong-diem + .dong-diem { margin-top: .75rem; }
-    .bieu-do-diem .ray-diem { height: 8px; border-radius: 4px; background: var(--bs-secondary-bg); }
-    .bieu-do-diem .cot-diem { height: 100%; min-width: 4px; border-radius: 4px; background: var(--bs-primary); }
-    .bieu-do-diem .dong-diem:hover .cot-diem { filter: brightness(.85); }
-</style>
+@section Scripts {
+    @if (bieuDo.Count >= 2)
+    {
+        <script src="~/lib/chartjs/chart.umd.min.js"></script>
+        <script>
+            (function () {
+                var nhan = @Json.Serialize(bieuDo.Select(l => l.ThoiGianBatDau.ToLocalTime().ToString("dd/MM")));
+                var ten = @Json.Serialize(bieuDo.Select(l => l.TenLichThi));
+                var diem = @Json.Serialize(bieuDo.Select(l => Math.Round(l.DiemHe10!.Value, 2)));
+                var dat = @Json.Serialize(bieuDo.Select(l => l.DiemDat));
+                new Chart(document.getElementById("bdDiem"), {
+                    type: "line",
+                    data: {
+                        labels: nhan,
+                        datasets: [
+                            { label: "Điểm", data: diem, borderColor: "#2563EB", backgroundColor: "rgba(37,99,235,.08)", fill: true, tension: .3, pointRadius: 4, pointBackgroundColor: "#2563EB" },
+                            { label: "Điểm đạt", data: dat, borderColor: "#94A3B8", borderDash: [5, 4], pointRadius: 0, fill: false, stepped: true }
+                        ]
+                    },
+                    options: {
+                        maintainAspectRatio: false,
+                        interaction: { mode: "index", intersect: false },
+                        scales: { y: { min: 0, max: 10, ticks: { stepSize: 2 }, grid: { color: "#EEF2F7" } }, x: { grid: { display: false } } },
+                        plugins: {
+                            legend: { position: "bottom", labels: { usePointStyle: true, boxWidth: 8 } },
+                            tooltip: { callbacks: { title: function (it) { return ten[it[0].dataIndex] + " (" + nhan[it[0].dataIndex] + ")"; } } }
+                        }
+                    }
+                });
+            })();
+        </script>
+    }
+}

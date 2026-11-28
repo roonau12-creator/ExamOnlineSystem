@@ -1,0 +1,77 @@
+@startuml usecase-canbo
+' Quyền MẶC ĐỊNH của giảng viên, cán bộ quản lý thi, giám thị.
+' Quản trị viên đổi được tại /Admin/PhanQuyen (xem ExamOnlineSystem.Utility/Quyen.cs).
+left to right direction
+skinparam shadowing false
+skinparam packageStyle rectangle
+skinparam ranksep 90
+skinparam nodesep 20
+skinparam actorStyle awesome
+skinparam usecase {
+  BackgroundColor #F7F7F7
+  BorderColor #666666
+  ArrowColor #333333
+}
+skinparam note {
+  BackgroundColor #FFFFDD
+  BorderColor #AAAA55
+}
+
+actor "Giảng viên"           as GV
+actor "Cán bộ\nquản lý thi"  as QL
+actor "Giám thị"             as GT
+
+rectangle "Hệ thống thi trực tuyến" {
+  usecase "Đăng nhập"                              as UC0
+
+  usecase "Xem thống kê"                           as UC1
+  usecase "Quản lý danh mục\n(môn, học phần, lớp)" as UC2
+  usecase "Quản lý hồ sơ sinh viên"                as UC3
+  usecase "Quản lý ngân hàng\ncâu hỏi, đáp án"     as UC4
+  usecase "Xem chi tiết câu hỏi"                   as UC5
+  usecase "Soạn, phát hành đề thi"                 as UC6
+  usecase "Tạo, sửa, xóa lịch thi"                 as UC7
+  usecase "Phân công giám thị"                     as UC8
+  usecase "Xem mọi lịch thi"                       as UC9
+  usecase "Xem lịch thi\nđược phân công"           as UC10
+  usecase "Theo dõi tiến độ\nvà điểm"              as UC11
+  usecase "Xem bài làm,\nxuất bảng điểm"           as UC12
+
+  GV -- UC1
+  GV -- UC2
+  GV -- UC3
+  GV -- UC4
+  GV -- UC6
+  GV -- UC7
+  GV -- UC9
+  GV -- UC11
+  GV -- UC12
+
+  UC5  -- QL
+  UC6  -- QL
+  UC7  -- QL
+  UC9  -- QL
+  UC11 -- QL
+  UC12 -- QL
+
+  UC10 -- GT
+  UC11 -- GT
+
+  UC8 .> UC7 : <<extend>>
+  UC6 ..> UC5 : <<include>>
+}
+
+note bottom of UC7
+  Giảng viên: đề thi và lịch thi của mình.
+  Cán bộ quản lý thi: của mọi giảng viên.
+end note
+
+note bottom of UC11
+  Giám thị: chỉ các lịch thi được phân công.
+end note
+
+note top of UC0
+  Mọi chức năng đều yêu cầu đăng nhập.
+  Một tài khoản nhiều vai trò được cộng gộp quyền.
+end note
+@enduml

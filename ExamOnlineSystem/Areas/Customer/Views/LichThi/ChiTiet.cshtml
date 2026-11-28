@@ -2,12 +2,14 @@
 @using ExamOnlineSystem.Utility
 @model KyThiChiTietVM
 @{
-    ViewData["Title"] = Model.TenLichThi;
+    ViewData["Title"] = "Chi tiết kỳ thi";
+    ViewData["Nav"] = "lichthi";
+    ViewData["Breadcrumb"] = new[] { new MucDuongDan("Lịch thi", Url.Action("Index")), new MucDuongDan(Model.TenLichThi) };
     var now = DateTime.UtcNow;
     var bd = Model.ThoiGianBatDau.ToLocalTime();
     var kt = Model.ThoiGianKetThuc.ToLocalTime();
-    var sapDienRa = Model.ThoiGianBatDau > now;
-    var dangDienRa = Model.ThoiGianBatDau <= now && now < Model.ThoiGianKetThuc;
+    var sapDienRa = !Model.DaHuy && Model.ThoiGianBatDau > now;
+    var dangDienRa = !Model.DaHuy && Model.ThoiGianBatDau <= now && now < Model.DongLuc;
     var xepLoai = KetQuaLabel.XepLoai(Model.DiemHe10);
 
     string ConLai(DateTime moc)
@@ -19,16 +21,25 @@
     }
 }
 
-@* Layout công khai không bọc nội dung trong container -> tự bọc để có lề, không tràn ngang *@
-<div class="container-xl py-4">
-    <a asp-action="Index" asp-route-xem="@(sapDienRa || dangDienRa ? null : "da-qua")" class="small text-decoration-none">
-        <i class="bi bi-arrow-left"></i> Lịch thi của tôi
-    </a>
-    <h3 class="mt-2 mb-1">@Model.TenLichThi</h3>
+<div class="sp-page">
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+        <span class="sp-code">LT@(Model.LichThiId.ToString("0000"))</span>
+        <h2 class="h4 fw-semibold mb-0">@Model.TenLichThi</h2>
+    </div>
     <div class="text-muted mb-3">@Model.MaMonHoc – @Model.TenMonHoc</div>
 
     @* ===== Trạng thái kỳ thi ===== *@
-    @if (sapDienRa)
+    @if (Model.DaHuy)
+    {
+        <div class="alert alert-danger d-flex align-items-center gap-3">
+            <i class="bi bi-x-octagon fs-3"></i>
+            <div>
+                <div class="fw-semibold">Lịch thi đã bị hủy</div>
+                <div class="small">Lý do: @Model.LyDoHuy</div>
+            </div>
+        </div>
+    }
+    else if (sapDienRa)
     {
         <div class="alert alert-primary d-flex flex-wrap align-items-center gap-3">
             <i class="bi bi-hourglass-top fs-3"></i>
@@ -44,12 +55,12 @@
         <div class="alert alert-warning d-flex flex-wrap align-items-center gap-3">
             <i class="bi bi-alarm fs-3"></i>
             <div>
-                <div class="fw-semibold">Đang diễn ra · còn @ConLai(Model.ThoiGianKetThuc)</div>
-                <div class="small">Kết thúc lúc @kt.ToString("HH:mm"). Trạng thái của bạn: <strong>@KetQuaLabel.TenTrangThai(Model.TrangThai)</strong>.</div>
+                <div class="fw-semibold">Đang diễn ra · còn @ConLai(Model.DongLuc)</div>
+                <div class="small">Kết thúc lúc @Model.DongLuc.ToLocalTime().ToString("HH:mm"). Trạng thái của bạn: <strong>@KetQuaLabel.TenTrangThai(Model.TrangThai)</strong>.</div>
             </div>
-            @if (Model.TrangThai != 2)
+            @if (Model.ConDuocThi)
             {
-                <a asp-action="XacNhan" asp-route-id="@Model.LichThiId" class="btn btn-success ms-auto text-nowrap"><i class="bi bi-box-arrow-in-right"></i> Vào thi</a>
+                <a asp-action="XacNhan" asp-route-id="@Model.LichThiId" class="btn btn-success ms-auto text-nowrap"><i class="bi bi-box-arrow-in-right"></i> @(Model.TrangThai == 2 ? "Thi lại" : "Vào thi")</a>
             }
         </div>
     }
@@ -69,15 +80,32 @@
     <div class="row g-3">
         @* ===== Thông tin kỳ thi ===== *@
         <div class="col-lg-7">
-            <div class="card shadow-sm h-100">
-                <div class="card-header bg-white"><h5 class="mb-0"><i class="bi bi-info-circle"></i> Thông tin kỳ thi</h5></div>
-                <div class="card-body">
+            <div class="sp-card h-100">
+                <div class="sp-card-header"><h2 class="sp-card-title"><i class="bi bi-info-circle"></i> Thông tin kỳ thi</h2></div>
+                <div class="sp-card-body">
                     <dl class="row mb-0">
                         <dt class="col-sm-4">Thời gian</dt>
                         <dd class="col-sm-8">
                             @bd.ToString("HH:mm") – @kt.ToString("HH:mm"), @bd.ToString("dd/MM/yyyy")
                             <div class="small text-muted">Khung giờ mở bài thi</div>
                         </dd>
+
+                        @if (Model.SoBaoDanh != null)
+                        {
+                            <dt class="col-sm-4">Số báo danh</dt>
+                            <dd class="col-sm-8 fw-bold">@Model.SoBaoDanh.Value.ToString("000")</dd>
+                        }
+                        @if (Model.PhongThi != null)
+                        {
+                            <dt class="col-sm-4">Phòng thi</dt>
+                            <dd class="col-sm-8">
+                                <strong>@Model.PhongThi</strong>
+                                @if (Model.DiaDiemPhong != null)
+                                {
+                                    <div class="small text-muted">@Model.DiaDiemPhong</div>
+                                }
+                            </dd>
+                        }
 
                         <dt class="col-sm-4">Thời gian làm bài</dt>
                         <dd class="col-sm-8">@Model.ThoiLuong phút</dd>
@@ -93,6 +121,15 @@
 
                         <dt class="col-sm-4">Số câu hỏi</dt>
                         <dd class="col-sm-8">@Model.SoCauHoi câu · tổng @Model.TongDiem.ToString("0.##") điểm</dd>
+
+                        <dt class="col-sm-4">Câu nhiều đáp án</dt>
+                        <dd class="col-sm-8">@(Model.TinhDiemTungPhan ? "Tính điểm từng phần: chọn đúng được cộng, chọn sai bị trừ" : "Phải chọn đúng hết mới có điểm")</dd>
+
+                        <dt class="col-sm-4">Điểm đạt</dt>
+                        <dd class="col-sm-8">@Model.DiemDat.ToString("0.##") trên thang 10</dd>
+
+                        <dt class="col-sm-4">Số lượt thi</dt>
+                        <dd class="col-sm-8">@(Model.SoLanThiToiDa == 1 ? "1 lượt" : $"{Model.SoLanThiToiDa} lượt, tính điểm cao nhất")</dd>
 
                         <dt class="col-sm-4">Giảng viên phụ trách</dt>
                         <dd class="col-sm-8">@Model.GiaoVien</dd>
@@ -112,9 +149,9 @@
 
         <div class="col-lg-5">
             @* ===== Kết quả của bạn ===== *@
-            <div class="card shadow-sm mb-3">
-                <div class="card-header bg-white"><h5 class="mb-0"><i class="bi bi-award"></i> Kết quả của bạn</h5></div>
-                <div class="card-body">
+            <div class="sp-card mb-3">
+                <div class="sp-card-header"><h2 class="sp-card-title"><i class="bi bi-award"></i> Kết quả của bạn</h2></div>
+                <div class="sp-card-body">
                     @if (Model.Diem.HasValue)
                     {
                         <div class="d-flex align-items-end gap-2 mb-1">
@@ -124,12 +161,18 @@
                         <div>
                             <span class="fw-semibold">@Model.DiemHe10!.Value.ToString("0.00")</span><span class="text-muted"> / 10</span>
                             <span class="badge text-bg-@KetQuaLabel.MauXepLoai(xepLoai) ms-1">@xepLoai</span>
+                            @{ var dat = KetQuaLabel.TenDat(Model.DiemHe10, Model.DiemDat); }
+                            <span class="badge text-bg-@KetQuaLabel.MauDat(dat) ms-1">@dat</span>
                         </div>
                     }
                     else
                     {
                         <span class="badge text-bg-@KetQuaLabel.MauTrangThai(Model.TrangThai)">@KetQuaLabel.TenTrangThai(Model.TrangThai)</span>
-                        <div class="small text-muted mt-1">@(sapDienRa ? "Kỳ thi chưa bắt đầu." : "Chưa có điểm.")</div>
+                        <div class="small text-muted mt-1">
+                            @(sapDienRa ? "Kỳ thi chưa bắt đầu."
+                                : !Model.DaCongBo && Model.LanThis.Count > 0 ? "Điểm sẽ hiện sau khi kết quả được xác nhận và công bố."
+                                : "Chưa có điểm.")
+                        </div>
                     }
 
                     @if (Model.LanThis.Count > 0)
@@ -164,12 +207,14 @@
                 </div>
             </div>
 
+            <partial name="_PhucKhao" model="Model" view-data="ViewData" />
+
             @* ===== Lưu ý ===== *@
             @if (sapDienRa || dangDienRa)
             {
-                <div class="card shadow-sm">
-                    <div class="card-header bg-white"><h5 class="mb-0"><i class="bi bi-exclamation-circle"></i> Lưu ý khi thi</h5></div>
-                    <div class="card-body small">
+                <div class="sp-card">
+                    <div class="sp-card-header"><h2 class="sp-card-title"><i class="bi bi-exclamation-circle"></i> Lưu ý khi thi</h2></div>
+                    <div class="sp-card-body small">
                         <ul class="mb-0 ps-3">
                             <li>Bài làm có @Model.ThoiLuong phút kể từ lúc bắt đầu, và phải nộp trước @kt.ToString("HH:mm").</li>
                             <li>Giữ kết nối mạng ổn định; không mở nhiều tab làm bài cùng lúc.</li>

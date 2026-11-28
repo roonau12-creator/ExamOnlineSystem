@@ -1,0 +1,210 @@
+@using ExamOnlineSystem.Models.ViewModels
+@model ThongKeDangNhapVM
+@{
+    ViewData["Title"] = "Thống kê sinh viên đăng nhập";
+
+    var (tenKieu, tenKhoang) = Model.Kieu switch
+    {
+        KieuThongKeTruyCap.Tuan => ("Tuần", $"{Model.Mocs.Count} tuần gần nhất"),
+        KieuThongKeTruyCap.Thang => ("Tháng", $"{Model.Mocs.Count} tháng gần nhất"),
+        KieuThongKeTruyCap.Nam => ("Năm", $"{Model.Mocs.Count} năm gần nhất"),
+        _ => ("Ngày", $"{Model.Mocs.Count} ngày gần nhất")
+    };
+
+    var cacThe = new[]
+    {
+        (Ten: "Hôm nay", Icon: "calendar-day", SoLieu: Model.HomNay),
+        (Ten: "Tuần này", Icon: "calendar-week", SoLieu: Model.TuanNay),
+        (Ten: "Tháng này", Icon: "calendar-month", SoLieu: Model.ThangNay),
+        (Ten: "Năm nay", Icon: "calendar4-range", SoLieu: Model.NamNay)
+    };
+
+    var cacKieu = new[]
+    {
+        (Kieu: KieuThongKeTruyCap.Ngay, Ten: "Theo ngày"),
+        (Kieu: KieuThongKeTruyCap.Tuan, Ten: "Theo tuần"),
+        (Kieu: KieuThongKeTruyCap.Thang, Ten: "Theo tháng"),
+        (Kieu: KieuThongKeTruyCap.Nam, Ten: "Theo năm")
+    };
+}
+
+<style>
+    .dn-bieu-do { position: relative; height: 320px; }
+    .dn-bang { font-variant-numeric: tabular-nums; }
+</style>
+
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+    <div>
+        <h3 class="text-black-50 mb-1"><i class="bi bi-box-arrow-in-right"></i> Thống kê sinh viên đăng nhập</h3>
+        <div class="small text-muted">
+            @if (Model.GhiNhanTuLuc.HasValue)
+            {
+                <span>Lịch sử đăng nhập ghi nhận từ @Model.GhiNhanTuLuc.Value.ToLocalTime().ToString("dd/MM/yyyy HH:mm") ·</span>
+            }
+            else
+            {
+                <span>Chưa có lịch sử đăng nhập ·</span>
+            }
+            cập nhật @Model.CapNhatLuc.ToLocalTime().ToString("dd/MM/yyyy HH:mm")
+        </div>
+        <div class="small text-muted">
+            @Model.TongSinhVien sinh viên · @(Model.TongSinhVien - Model.SoChuaTungDangNhap) đã từng đăng nhập ·
+            @Model.SoChuaTungDangNhap chưa đăng nhập lần nào
+        </div>
+    </div>
+    <a asp-action="DangNhap" asp-route-kieu="@Model.Kieu" class="btn btn-outline-secondary">
+        <i class="bi bi-arrow-clockwise"></i> Làm mới
+    </a>
+</div>
+
+<div class="row g-3 mb-3">
+    @foreach (var the in cacThe)
+    {
+        <div class="col-6 col-xl-3">
+            <div class="card h-100 shadow-sm">
+                <div class="card-body py-3">
+                    <div class="d-flex justify-content-between align-items-start">
+                        <span class="text-muted small">@the.Ten</span>
+                        <i class="bi bi-@the.Icon text-primary"></i>
+                    </div>
+                    <div class="fs-3 fw-bold lh-1 mt-1">@the.SoLieu.SoLanDangNhap.ToString("N0")</div>
+                    <div class="small text-muted mt-1">
+                        lần đăng nhập · @the.SoLieu.SoSinhVien.ToString("N0") sinh viên
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+<ul class="nav nav-pills mb-3">
+    @foreach (var k in cacKieu)
+    {
+        <li class="nav-item">
+            <a class="nav-link @(Model.Kieu == k.Kieu ? "active" : "")"
+               aria-current="@(Model.Kieu == k.Kieu ? "page" : null)"
+               asp-action="DangNhap" asp-route-kieu="@k.Kieu">@k.Ten</a>
+        </li>
+    }
+</ul>
+
+<div class="card shadow-sm mb-3">
+    <div class="card-body">
+        <h5 class="card-title mb-1">Sinh viên đăng nhập @tenKhoang</h5>
+        <p class="small text-muted">
+            @Model.TrongKhoang.SoLanDangNhap.ToString("N0") lần đăng nhập từ
+            @Model.TrongKhoang.SoSinhVien.ToString("N0") sinh viên
+        </p>
+
+        @if (Model.TrongKhoang.SoLanDangNhap == 0)
+        {
+            <p class="text-muted small mb-0">
+                <i class="bi bi-info-circle"></i> Chưa có sinh viên nào đăng nhập trong khoảng thời gian này.
+            </p>
+        }
+        else
+        {
+            <div class="dn-bieu-do">
+                <canvas id="bieu-do-truy-cap" role="img"
+                        data-ten-luot="Lần đăng nhập" data-ten-khach="Sinh viên đăng nhập"
+                        aria-label="Biểu đồ đường số lần đăng nhập và số sinh viên @tenKhoang; số liệu ở bảng bên dưới"></canvas>
+            </div>
+        }
+    </div>
+</div>
+
+<div class="card shadow-sm mb-3">
+    <div class="card-body">
+        <h5 class="card-title mb-1">Đăng nhập theo sinh viên</h5>
+        <p class="small text-muted">Số lần đăng nhập tính trong @tenKhoang.</p>
+        <div class="table-responsive">
+            <table id="tblSinhVienDangNhap" class="table table-sm table-hover align-middle dn-bang" style="width:100%">
+                <thead class="table-light">
+                <tr>
+                    <th>Mã SV</th>
+                    <th>Họ tên</th>
+                    <th>Lớp</th>
+                    <th class="text-end">Số lần đăng nhập</th>
+                    <th>Đăng nhập lần cuối</th>
+                </tr>
+                </thead>
+                <tbody>
+                @foreach (var s in Model.SinhViens)
+                {
+                    <tr>
+                        <td>@s.MaSinhVien</td>
+                        <td>
+                            <a asp-controller="ThongKe" asp-action="SinhVienChiTiet" asp-route-id="@s.SinhVienId"
+                               class="text-decoration-none">@s.HoTen</a>
+                        </td>
+                        <td>@s.TenLop</td>
+                        <td class="text-end">@s.SoLanDangNhap</td>
+                        @* data-order để sắp xếp theo thời gian, không theo chuỗi dd/MM/yyyy *@
+                        <td data-order="@(s.LanDangNhapCuoi?.Ticks ?? 0)">
+                            @if (s.LanDangNhapCuoi.HasValue)
+                            {
+                                @s.LanDangNhapCuoi.Value.ToLocalTime().ToString("dd/MM/yyyy HH:mm")
+                            }
+                            else
+                            {
+                                <span class="text-muted">Chưa đăng nhập</span>
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="card shadow-sm">
+    <div class="card-body">
+        <h5 class="card-title">Bảng số liệu theo @tenKieu.ToLower()</h5>
+        <div class="table-responsive">
+            <table class="table table-sm table-hover align-middle mb-0 dn-bang">
+                <thead class="table-light">
+                <tr>
+                    <th>@tenKieu</th>
+                    <th class="text-end">Lần đăng nhập</th>
+                    <th class="text-end">Sinh viên đăng nhập</th>
+                </tr>
+                </thead>
+                <tbody>
+                @* Mới nhất ở trên *@
+                @foreach (var m in Enumerable.Reverse(Model.Mocs))
+                {
+                    <tr class="@(m.LaHienTai ? "table-primary" : "")">
+                        <td>
+                            @m.NhanDayDu
+                            @if (m.LaHienTai)
+                            {
+                                <span class="badge text-bg-primary ms-1">Hiện tại</span>
+                            }
+                        </td>
+                        <td class="text-end">@m.SoLanDangNhap.ToString("N0")</td>
+                        <td class="text-end">@m.SoSinhVien.ToString("N0")</td>
+                    </tr>
+                }
+                </tbody>
+                <tfoot class="fw-semibold">
+                <tr>
+                    <td>Cả khoảng</td>
+                    <td class="text-end">@Model.TrongKhoang.SoLanDangNhap.ToString("N0")</td>
+                    <td class="text-end">@Model.TrongKhoang.SoSinhVien.ToString("N0")</td>
+                </tr>
+                </tfoot>
+            </table>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    @* Dùng chung mã vẽ biểu đồ với trang Lượt truy cập *@
+    <script type="application/json" id="du-lieu-truy-cap">
+        @Json.Serialize(Model.Mocs.Select(m => new { m.Nhan, m.NhanPhu, m.NhanDayDu, SoLuot = m.SoLanDangNhap, SoKhach = m.SoSinhVien }))
+    </script>
+    <script src="~/lib/chartjs/chart.umd.min.js" asp-append-version="true"></script>
+    <script src="~/js/thongke-truycap.js" asp-append-version="true"></script>
+    <script src="~/js/thongke-dangnhap.js" asp-append-version="true"></script>
+}

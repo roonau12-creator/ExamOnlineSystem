@@ -1,0 +1,98 @@
+@using ExamOnlineSystem.Models.ViewModels
+@using ExamOnlineSystem.Utility
+@model HoSoCaNhanVM
+@{
+    ViewData["Title"] = "Hồ sơ cá nhân";
+    var chuCai = Model.HoTen.Split(' ', StringSplitOptions.RemoveEmptyEntries).LastOrDefault()?.Substring(0, 1).ToUpper() ?? "?";
+    var vaiTro = string.Join(", ", VaiTroLabel.TatCa.Where(User.IsInRole).Select(VaiTroLabel.Ten));
+}
+
+<div class="container-xl py-4">
+    <h3 class="text-black-50 mb-3"><i class="bi bi-person-vcard"></i> Hồ sơ cá nhân</h3>
+
+    <div class="row g-3">
+        <div class="col-lg-6">
+            <div class="card shadow-sm mb-3">
+                <div class="card-body d-flex align-items-center gap-3">
+                    <span class="d-inline-flex align-items-center justify-content-center rounded-circle bg-primary text-white fw-bold fs-3 flex-shrink-0"
+                          style="width:72px;height:72px">@chuCai</span>
+                    <div>
+                        <div class="fs-5 fw-semibold">@Model.HoTen</div>
+                        <div class="text-muted">@(vaiTro.Length == 0 ? VaiTroLabel.Ten(null) : vaiTro)</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card shadow-sm">
+                <div class="card-header bg-white"><h5 class="mb-0"><i class="bi bi-person"></i> Thông tin tài khoản</h5></div>
+                <div class="card-body">
+                    <dl class="row mb-0">
+                        <dt class="col-5">Họ và tên</dt>
+                        <dd class="col-7">@Model.HoTen</dd>
+
+                        <dt class="col-5">Email (tên đăng nhập)</dt>
+                        <dd class="col-7 text-break">@Model.Email</dd>
+
+                        <dt class="col-5">Chức danh</dt>
+                        <dd class="col-7">@(string.IsNullOrWhiteSpace(Model.ChucDanh) ? "—" : Model.ChucDanh)</dd>
+
+                        <dt class="col-5">Khoa</dt>
+                        <dd class="col-7">@(Model.TenKhoa ?? "—")</dd>
+
+                        @if (Model.MaGiaoVien != null)
+                        {
+                            <dt class="col-5">Mã giảng viên</dt>
+                            <dd class="col-7">@Model.MaGiaoVien</dd>
+
+                            <dt class="col-5">Bộ môn</dt>
+                            <dd class="col-7">@(Model.TenBoMon ?? "—")</dd>
+                        }
+                        @if (Model.MaSinhVien != null)
+                        {
+                            <dt class="col-5">Mã sinh viên</dt>
+                            <dd class="col-7">@Model.MaSinhVien</dd>
+                        }
+
+                        <dt class="col-5">Ngày tạo tài khoản</dt>
+                        <dd class="col-7">@Model.NgayTao.ToLocalTime().ToString("dd/MM/yyyy")</dd>
+
+                        <dt class="col-5">Đăng nhập gần nhất</dt>
+                        <dd class="col-7 mb-0">@(Model.LanDangNhapCuoi?.ToLocalTime().ToString("dd/MM/yyyy HH:mm") ?? "—")</dd>
+                    </dl>
+                </div>
+                <div class="card-footer bg-white small text-muted">
+                    <i class="bi bi-info-circle"></i> Họ tên, email, chức danh và khoa do quản trị viên quản lý.
+                    Nếu có sai sót, vui lòng liên hệ quản trị viên.
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-6">
+            <div class="card shadow-sm mb-3">
+                <div class="card-header bg-white"><h5 class="mb-0"><i class="bi bi-telephone"></i> Thông tin liên hệ</h5></div>
+                <div class="card-body">
+                    <form asp-action="Profile" method="post">
+                        <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2" role="alert"></div>
+                        <label asp-for="LienHe.SoDienThoai" class="form-label"></label>
+                        <div class="input-group">
+                            <input asp-for="LienHe.SoDienThoai" class="form-control" placeholder="0901234567" inputmode="tel" />
+                            <button type="submit" class="btn btn-primary"><i class="bi bi-check-circle"></i> Lưu</button>
+                        </div>
+                        <span asp-validation-for="LienHe.SoDienThoai" class="text-danger small"></span>
+                    </form>
+                </div>
+            </div>
+
+            <div class="card shadow-sm">
+                <div class="card-header bg-white"><h5 class="mb-0"><i class="bi bi-shield-lock"></i> Bảo mật</h5></div>
+                <div class="card-body">
+                    <a asp-action="ChangePassword" class="btn btn-outline-primary"><i class="bi bi-key"></i> Đổi mật khẩu</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

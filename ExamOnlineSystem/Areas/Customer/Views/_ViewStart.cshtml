@@ -1,3 +1,5 @@
-﻿@{
-    Layout = "_Layout";
+﻿@using ExamOnlineSystem.Utility
+@{
+    // Sinh viên dùng khung cổng sinh viên (thanh bên + thanh trên cùng); khách và cán bộ dùng khung chung
+    Layout = User.LaThiSinh() ? "_StudentLayout" : "_Layout";
 }

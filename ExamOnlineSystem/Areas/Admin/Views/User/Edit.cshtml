@@ -69,12 +69,9 @@
                             <span asp-validation-for="MatKhauMoi" class="text-danger"></span>
                         </div>
                         <div class="col-md-7">
-                            <label asp-for="VaiTro" class="form-label"></label>
-                            <select asp-for="VaiTro" asp-items='ViewData["VaiTroSelect"] as List<SelectListItem>' class="form-select">
-                                <option value="">-- Chọn vai trò --</option>
-                            </select>
+                            <partial name="_ChonVaiTro" model="Model.VaiTros" />
                             <div class="form-text">Đổi vai trò sẽ đăng xuất tài khoản khỏi các phiên đang mở.</div>
-                            <span asp-validation-for="VaiTro" class="text-danger"></span>
+                            <span asp-validation-for="VaiTros" class="text-danger"></span>
                         </div>
                     </div>
 

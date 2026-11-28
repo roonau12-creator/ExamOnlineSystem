@@ -1,0 +1,274 @@
+@using ExamOnlineSystem.Models.ViewModels
+@model ThongKeTruyCapVM
+@{
+    ViewData["Title"] = "Thống kê lượt truy cập";
+
+    var (tenKieu, tenKhoang) = Model.Kieu switch
+    {
+        KieuThongKeTruyCap.Tuan => ("Tuần", $"{Model.Mocs.Count} tuần gần nhất"),
+        KieuThongKeTruyCap.Thang => ("Tháng", $"{Model.Mocs.Count} tháng gần nhất"),
+        KieuThongKeTruyCap.Nam => ("Năm", $"{Model.Mocs.Count} năm gần nhất"),
+        _ => ("Ngày", $"{Model.Mocs.Count} ngày gần nhất")
+    };
+
+    var cacThe = new[]
+    {
+        (Ten: "Hôm nay", Icon: "calendar-day", SoLieu: Model.HomNay),
+        (Ten: "Tuần này", Icon: "calendar-week", SoLieu: Model.TuanNay),
+        (Ten: "Tháng này", Icon: "calendar-month", SoLieu: Model.ThangNay),
+        (Ten: "Năm nay", Icon: "calendar4-range", SoLieu: Model.NamNay)
+    };
+
+    var cacKieu = new[]
+    {
+        (Kieu: KieuThongKeTruyCap.Ngay, Ten: "Theo ngày"),
+        (Kieu: KieuThongKeTruyCap.Tuan, Ten: "Theo tuần"),
+        (Kieu: KieuThongKeTruyCap.Thang, Ten: "Theo tháng"),
+        (Kieu: KieuThongKeTruyCap.Nam, Ten: "Theo năm")
+    };
+
+    var cacPhanBo = new[]
+    {
+        (Ten: "Thiết bị", Cot: "Loại thiết bị", Icon: "phone", Ds: Model.TheoThietBi),
+        (Ten: "Trình duyệt", Cot: "Trình duyệt", Icon: "globe", Ds: Model.TheoTrinhDuyet),
+        (Ten: "Hệ điều hành", Cot: "Hệ điều hành", Icon: "cpu", Ds: Model.TheoHeDieuHanh)
+    };
+}
+
+<style>
+    .tc-bieu-do { position: relative; height: 320px; }
+    .tc-bang { font-variant-numeric: tabular-nums; }
+    .tc-trang { word-break: break-all; }
+    .tc-thanh { height: 6px; min-width: 2px; border-radius: 0 3px 3px 0; background: #0d6efd; }
+</style>
+
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+    <div>
+        <h3 class="text-black-50 mb-1"><i class="bi bi-bar-chart-line"></i> Thống kê lượt truy cập</h3>
+        <div class="small text-muted">
+            @if (Model.GhiNhanTuLuc.HasValue)
+            {
+                <span>
+                    Tổng cộng @Model.TongLuotTruyCap.ToString("N0") lượt, ghi nhận từ
+                    @Model.GhiNhanTuLuc.Value.ToLocalTime().ToString("dd/MM/yyyy HH:mm") ·
+                </span>
+            }
+            cập nhật @Model.CapNhatLuc.ToLocalTime().ToString("dd/MM/yyyy HH:mm")
+        </div>
+    </div>
+    <a asp-action="TruyCap" asp-route-kieu="@Model.Kieu" class="btn btn-outline-secondary">
+        <i class="bi bi-arrow-clockwise"></i> Làm mới
+    </a>
+</div>
+
+<div class="row g-3 mb-3">
+    @foreach (var the in cacThe)
+    {
+        <div class="col-6 col-xl-3">
+            <div class="card h-100 shadow-sm">
+                <div class="card-body py-3">
+                    <div class="d-flex justify-content-between align-items-start">
+                        <span class="text-muted small">@the.Ten</span>
+                        <i class="bi bi-@the.Icon text-primary"></i>
+                    </div>
+                    <div class="fs-3 fw-bold lh-1 mt-1">@the.SoLieu.SoLuot.ToString("N0")</div>
+                    <div class="small text-muted mt-1">
+                        lượt truy cập · @the.SoLieu.SoKhach.ToString("N0") khách
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+<ul class="nav nav-pills mb-3">
+    @foreach (var k in cacKieu)
+    {
+        <li class="nav-item">
+            <a class="nav-link @(Model.Kieu == k.Kieu ? "active" : "")"
+               aria-current="@(Model.Kieu == k.Kieu ? "page" : null)"
+               asp-action="TruyCap" asp-route-kieu="@k.Kieu">@k.Ten</a>
+        </li>
+    }
+</ul>
+
+<div class="card shadow-sm mb-3">
+    <div class="card-body">
+        <h5 class="card-title mb-1">Lượt truy cập @tenKhoang</h5>
+        <p class="small text-muted">
+            @Model.TrongKhoang.SoLuot.ToString("N0") lượt từ @Model.TrongKhoang.SoKhach.ToString("N0") khách
+        </p>
+
+        @if (Model.TrongKhoang.SoLuot == 0)
+        {
+            <p class="text-muted small mb-0">
+                <i class="bi bi-info-circle"></i> Chưa có lượt truy cập nào trong khoảng thời gian này.
+            </p>
+        }
+        else
+        {
+            <div class="tc-bieu-do">
+                <canvas id="bieu-do-truy-cap" role="img"
+                        aria-label="Biểu đồ đường lượt truy cập và số khách @tenKhoang; số liệu ở bảng bên dưới"></canvas>
+            </div>
+        }
+    </div>
+</div>
+
+<div class="card shadow-sm mb-3">
+    <div class="card-body">
+        <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+            <h5 class="card-title mb-1">Trang được truy cập nhiều nhất</h5>
+            <a asp-action="TrangDaTruyCap" asp-route-kieu="@Model.Kieu" class="small">Xem tất cả trang đã truy cập</a>
+        </div>
+        <p class="small text-muted">
+            @tenKhoang
+            @if (Model.SoTrangDuocTruyCap > 0)
+            {
+                <span>
+                    · hiển thị @Model.TrangPhoBien.Count trên @Model.SoTrangDuocTruyCap.ToString("N0") trang có lượt truy cập
+                </span>
+            }
+        </p>
+
+        @if (Model.TrangPhoBien.Count == 0)
+        {
+            <p class="text-muted small mb-0">
+                <i class="bi bi-info-circle"></i> Chưa có trang nào được truy cập trong khoảng thời gian này.
+            </p>
+        }
+        else
+        {
+            var nhieuNhat = Model.TrangPhoBien[0].SoLuot;
+            <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0 tc-bang">
+                    <thead class="table-light">
+                    <tr>
+                        <th class="text-center">#</th>
+                        <th class="w-50">Trang</th>
+                        <th class="text-end">Lượt truy cập</th>
+                        <th class="text-end">Tỉ lệ</th>
+                        <th class="text-end">Khách</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    @for (var i = 0; i < Model.TrangPhoBien.Count; i++)
+                    {
+                        var t = Model.TrangPhoBien[i];
+                        // CSS luôn dùng dấu chấm thập phân, không theo culture của máy chủ
+                        var rong =(t.SoLuot * 100.0 / nhieuNhat).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+                        <tr>
+                            <td class="text-center text-muted">@(i + 1)</td>
+                            <td>
+                                <div class="tc-trang">@t.DuongDan</div>
+                                <div class="tc-thanh" style="width:@(rong)%" aria-hidden="true"></div>
+                            </td>
+                            <td class="text-end">@t.SoLuot.ToString("N0")</td>
+                            <td class="text-end">@((t.SoLuot * 100.0 / Model.TrongKhoang.SoLuot).ToString("0.#"))%</td>
+                            <td class="text-end">@t.SoKhach.ToString("N0")</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>
+
+<div class="row g-3 mb-3">
+    @foreach (var bang in cacPhanBo)
+    {
+        <div class="col-12 col-lg-4">
+            <div class="card h-100 shadow-sm">
+                <div class="card-body">
+                    <h5 class="card-title mb-1"><i class="bi bi-@bang.Icon"></i> @bang.Ten</h5>
+                    <p class="small text-muted">@tenKhoang</p>
+
+                    @if (bang.Ds.Count == 0)
+                    {
+                        <p class="text-muted small mb-0">
+                            <i class="bi bi-info-circle"></i> Chưa có dữ liệu trong khoảng thời gian này.
+                        </p>
+                    }
+                    else
+                    {
+                        <table class="table table-sm align-middle mb-0 tc-bang">
+                            <thead class="table-light">
+                            <tr>
+                                <th class="w-50">@bang.Cot</th>
+                                <th class="text-end">Lượt</th>
+                                <th class="text-end">Tỉ lệ</th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            @foreach (var n in bang.Ds)
+                            {
+                                var tiLe = n.SoLuot * 100.0 / Model.TrongKhoang.SoLuot;
+                                // CSS luôn dùng dấu chấm thập phân, không theo culture của máy chủ
+                                var rong = tiLe.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+                                <tr>
+                                    <td>
+                                        <div>@n.Ten</div>
+                                        <div class="tc-thanh" style="width:@(rong)%" aria-hidden="true"></div>
+                                    </td>
+                                    <td class="text-end">@n.SoLuot.ToString("N0")</td>
+                                    <td class="text-end">@(tiLe.ToString("0.#"))%</td>
+                                </tr>
+                            }
+                            </tbody>
+                        </table>
+                    }
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+<div class="card shadow-sm">
+    <div class="card-body">
+        <h5 class="card-title">Bảng số liệu theo @tenKieu.ToLower()</h5>
+        <div class="table-responsive">
+            <table class="table table-sm table-hover align-middle mb-0 tc-bang">
+                <thead class="table-light">
+                <tr>
+                    <th>@tenKieu</th>
+                    <th class="text-end">Lượt truy cập</th>
+                    <th class="text-end">Khách (IP khác nhau)</th>
+                </tr>
+                </thead>
+                <tbody>
+                @* Mới nhất ở trên *@
+                @foreach (var m in Enumerable.Reverse(Model.Mocs))
+                {
+                    <tr class="@(m.LaHienTai ? "table-primary" : "")">
+                        <td>
+                            @m.NhanDayDu
+                            @if (m.LaHienTai)
+                            {
+                                <span class="badge text-bg-primary ms-1">Hiện tại</span>
+                            }
+                        </td>
+                        <td class="text-end">@m.SoLuot.ToString("N0")</td>
+                        <td class="text-end">@m.SoKhach.ToString("N0")</td>
+                    </tr>
+                }
+                </tbody>
+                <tfoot class="fw-semibold">
+                <tr>
+                    <td>Cả khoảng</td>
+                    <td class="text-end">@Model.TrongKhoang.SoLuot.ToString("N0")</td>
+                    <td class="text-end">@Model.TrongKhoang.SoKhach.ToString("N0")</td>
+                </tr>
+                </tfoot>
+            </table>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script type="application/json" id="du-lieu-truy-cap">
+        @Json.Serialize(Model.Mocs.Select(m => new { m.Nhan, m.NhanPhu, m.NhanDayDu, m.SoLuot, m.SoKhach }))
+    </script>
+    <script src="~/lib/chartjs/chart.umd.min.js" asp-append-version="true"></script>
+    <script src="~/js/thongke-truycap.js" asp-append-version="true"></script>
+}

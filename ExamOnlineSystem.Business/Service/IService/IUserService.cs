@@ -10,6 +10,9 @@ public interface IUserService
     // Dữ liệu đổ vào form sửa; null nếu không tìm thấy tài khoản
     Task<UserEditVM?> GetUserForEditAsync(string id);
 
+    // Lưu một lần đăng nhập thành công vào lịch sử (dùng cho thống kê đăng nhập)
+    Task GhiNhanDangNhapAsync(string userId, string ip, string userAgent);
+
     // Email đã được tài khoản khác dùng chưa (bỏ qua chính tài khoản đang sửa)
     Task<bool> EmailExistsAsync(string email, string? excludeUserId = null);
 
@@ -20,4 +23,10 @@ public interface IUserService
 
     // khoa = true: khóa tài khoản (không đăng nhập được nữa), false: mở khóa
     Task<(bool Success, string Message)> SetTrangThaiAsync(string id, bool khoa, string currentUserId);
+
+    // Hồ sơ cá nhân của một tài khoản; null nếu không tìm thấy
+    Task<HoSoCaNhanVM?> GetHoSoCaNhanAsync(string userId);
+
+    // Người dùng tự đổi số điện thoại; cập nhật cả hồ sơ giảng viên / sinh viên đi kèm
+    Task<(bool Success, IEnumerable<string> Errors)> CapNhatSoDienThoaiCaNhanAsync(string userId, string soDienThoai);
 }

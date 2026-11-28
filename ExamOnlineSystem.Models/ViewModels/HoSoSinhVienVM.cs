@@ -20,6 +20,17 @@ public class CapNhatLienHeVM
     [Required(ErrorMessage = "Vui lòng nhập số điện thoại")]
     [RegularExpression(@"^0\d{9}$", ErrorMessage = "Số điện thoại gồm 10 chữ số, bắt đầu bằng 0")]
     public string SoDienThoai { get; set; } = string.Empty;
+
+    [Display(Name = "Địa chỉ")]
+    [StringLength(300, ErrorMessage = "Địa chỉ tối đa 300 ký tự")]
+    public string? DiaChi { get; set; }
+}
+
+// Trang "Chỉnh sửa hồ sơ" (/Customer/HoSo/Edit): phần sinh viên được sửa + phần chỉ xem
+public class ChinhSuaHoSoVM
+{
+    public SinhVien SinhVien { get; set; } = null!; // kèm Lop, Khoa – chỉ để hiển thị
+    public CapNhatLienHeVM LienHe { get; set; } = new();
 }
 
 public class DoiMatKhauVM

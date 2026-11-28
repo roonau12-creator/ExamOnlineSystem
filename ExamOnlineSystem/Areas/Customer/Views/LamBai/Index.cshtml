@@ -1,195 +1,273 @@
-@using ExamOnlineSystem.Models.ViewModels
-@using ExamOnlineSystem.Utility
 @model LamBaiVM
 @{
-    ViewData["Title"] = "Làm bài · " + Model.TenMonHoc;
-    var soGiayConLai = Model.SoGiayConLai(DateTime.UtcNow);
+    // Trang làm bài không dùng khung cổng sinh viên: không có thanh bên, menu để thí sinh tập trung
+    Layout = "_ExamLayout";
+    ViewData["Title"] = Model.TenMonHoc;
+    var soGiayConLai = Model.SoGiayConLai(DateTime.UtcNow); // máy chủ tính, trình duyệt chỉ đếm ngược
     var hetHan = Model.HetHan.ToLocalTime();
     var dongLuc = Model.LichThiKetThuc.ToLocalTime();
 }
 
-<div class="container-xl py-3" id="trangLamBai"
+<div id="trangLamBai" class="@(Model.GiamSatWebcam ? "lb-co-camera" : "")"
+     data-kiem-tra-tab="@(Model.KiemTraRoiTab ? "true" : "false")"
+     data-cho-phep="@Model.SoLanCanhBaoRoiTab"
+     data-con-canh-bao="@Math.Max(Model.SoLanCanhBaoRoiTab - Model.SoLanRoiTab, 0)"
+     data-chan-sao-chep="@(Model.ChanSaoChep ? "true" : "false")"
+     data-toan-man-hinh="@(Model.YeuCauToanManHinh ? "true" : "false")"
+     data-webcam="@(Model.GiamSatWebcam ? "true" : "false")"
+     data-phut-chup="@Model.PhutChupAnh"
      data-lan-thi-id="@Model.LanThiId"
      data-so-cau="@Model.SoCau"
      data-so-giay="@soGiayConLai">
 
-    @* ===== Thanh thông tin + đồng hồ (dính trên cùng khi cuộn) ===== *@
-    <div class="card shadow-sm mb-3 sticky-top" style="top: 4.2rem; z-index: 1019">
-        <div class="card-body py-2 px-3">
-            <div class="row g-2 align-items-center">
-                <div class="col-lg-5">
-                    <div class="fw-semibold text-truncate">
-                        <i class="bi bi-journal-text text-primary"></i> @Model.TenMonHoc
-                        <span class="text-muted fw-normal">· mã đề @Model.MaDeThi</span>
-                    </div>
-                    <div class="small text-muted text-truncate">
-                        @Model.HoTen · @Model.MaSinhVien@(string.IsNullOrEmpty(Model.MaLop) ? "" : " · " + Model.MaLop)
-                        @if (Model.SoLanThi > 1)
-                        {
-                            <span>· lần thi @Model.LanThu</span>
-                        }
-                    </div>
+    @* ===== Đầu trang: tên kỳ thi, thí sinh, đồng hồ, trạng thái lưu ===== *@
+    <header class="sp-exam-header">
+        <div class="sp-exam-header-inner">
+            <span class="sp-brand-logo d-none d-md-inline-flex" style="background:var(--sp-primary);color:#fff" aria-hidden="true"><i class="bi bi-mortarboard-fill"></i></span>
+            <div class="sp-exam-name">
+                <div class="n">@Model.TenLichThi</div>
+                <div class="s">
+                    <i class="bi bi-person"></i> @Model.HoTen · <span class="tabular">@Model.MaSinhVien</span>@(string.IsNullOrEmpty(Model.MaLop) ? "" : " · " + Model.MaLop)
+                    · @Model.TenMonHoc · mã đề @Model.MaDeThi@(Model.SoLanThi > 1 ? $" · lần thi {Model.LanThu}" : "")
                 </div>
+            </div>
 
-                <div class="col-lg-3 text-lg-center">
-                    <div class="d-flex align-items-center justify-content-lg-center gap-2">
-                        <i class="bi bi-stopwatch fs-4 text-secondary"></i>
-                        <div>
-                            <div id="dongHo" class="fs-4 fw-bold lh-1 font-monospace">--:--</div>
-                            <div class="small text-muted">phải nộp trước @hetHan.ToString("HH:mm")</div>
+            <span id="trangThaiLuu" class="sp-save text-muted" role="status" aria-live="polite"><i class="bi bi-cloud-check"></i> Tự động lưu</span>
+
+            <div class="sp-timer" id="spTimer" role="timer" aria-label="Thời gian còn lại">
+                <i class="bi bi-stopwatch" aria-hidden="true"></i>
+                <div>
+                    <div class="l">Còn lại · nộp trước <span id="gioNop">@hetHan.ToString("HH:mm")</span></div>
+                    <div id="dongHo" class="v">--:--:--</div>
+                </div>
+            </div>
+
+            <button type="button" id="btnNopBai" class="btn btn-success text-nowrap d-none d-md-inline-block">
+                <i class="bi bi-send-check me-1"></i>Nộp bài
+            </button>
+        </div>
+        <div class="progress rounded-0" style="height:3px" role="progressbar" aria-label="Tiến độ làm bài" aria-valuenow="@Model.TiLeDaLam" aria-valuemin="0" aria-valuemax="100">
+            <div id="thanhTienDo" class="progress-bar bg-success" style="width: @Model.TiLeDaLam%"></div>
+        </div>
+    </header>
+
+    <div class="sp-exam-wrap">
+        @if (Model.KiemTraRoiTab)
+        {
+            var conCanhBao = Math.Max(Model.SoLanCanhBaoRoiTab - Model.SoLanRoiTab, 0);
+            <div class="alert alert-danger py-2 small d-flex gap-2 align-items-start">
+                <i class="bi bi-shield-exclamation mt-1"></i>
+                <div>
+                    <strong>Không mở hoặc chuyển sang tab, cửa sổ khác</strong> (kể cả thu nhỏ trình duyệt) trong lúc thi.
+                    @(conCanhBao == 0
+                        ? "Vi phạm sẽ bị đình chỉ ngay và không được làm bài tiếp."
+                        : $"Bạn còn được cảnh báo {conCanhBao} lần, lần tiếp theo sẽ bị đình chỉ.")
+                </div>
+            </div>
+        }
+        @if (Model.PhutBuThem > 0)
+        {
+            <div class="alert alert-info py-2 small"><i class="bi bi-plus-circle me-1"></i>Giám thị đã cộng thêm cho bạn <strong>@Model.PhutBuThem phút</strong>.</div>
+        }
+        @if (Model.BiCatTheoGioDong)
+        {
+            <div class="alert alert-warning py-2 small">
+                <i class="bi bi-exclamation-triangle me-1"></i>Kỳ thi đóng lúc <strong>@dongLuc.ToString("HH:mm")</strong>, sớm hơn @Model.ThoiLuong phút làm bài,
+                nên bài của bạn sẽ tự nộp vào lúc đó.
+            </div>
+        }
+
+        <div class="row g-3">
+            @* ===== Bảng câu hỏi ===== *@
+            <div class="col-lg-4 col-xl-3 order-lg-2">
+                <aside class="sp-card sp-qnav-sticky" aria-labelledby="ttBangCau">
+                    <div class="sp-card-header py-3">
+                        <h2 class="sp-card-title" id="ttBangCau"><i class="bi bi-grid-3x3-gap"></i> Danh sách câu hỏi</h2>
+                    </div>
+                    <div class="sp-card-body">
+                        <div class="sp-qnav-stats mb-3">
+                            <div><strong class="text-success" data-dem="da-lam">@Model.SoCauDaLam</strong><small>Đã làm</small></div>
+                            <div><strong data-dem="chua-lam">@(Model.SoCau - Model.SoCauDaLam)</strong><small>Chưa làm</small></div>
+                            <div><strong data-dem="tat-ca">@Model.SoCau</strong><small>Tổng số</small></div>
+                        </div>
+                        <div class="small text-muted mb-2">Đã làm <strong id="soCauDaLam" class="text-body">@Model.SoCauDaLam</strong>/@Model.SoCau câu · đánh dấu <strong class="text-body" data-dem="danh-dau">0</strong></div>
+                        <div class="sp-qnav-grid" id="bangCau">
+                            @foreach (var c in Model.CauHois)
+                            {
+                                <button type="button" class="sp-qnav-btn lb-o-cau @(c.DaTraLoi ? "answered" : "")"
+                                        data-cau="@c.CauHoiLanThiId" data-thu-tu="@c.ThuTu" aria-label="Câu @c.ThuTu">@c.ThuTu</button>
+                            }
+                        </div>
+                        <div class="sp-qnav-legend mt-3">
+                            <span><i style="background:#fff"></i>Chưa làm</span>
+                            <span><i style="background:var(--sp-success);border-color:var(--sp-success)"></i>Đã làm</span>
+                            <span><i style="background:var(--sp-secondary);border-color:var(--sp-secondary)"></i>Đang xem</span>
+                            <span><i style="background:#FACC15;border-color:#EAB308"></i>Xem lại</span>
+                        </div>
+                        <div class="d-grid mt-3">
+                            <button type="button" id="btnNopBaiDuoi" class="btn btn-success"><i class="bi bi-send-check me-1"></i>Nộp bài</button>
                         </div>
                     </div>
-                </div>
+                </aside>
+            </div>
 
-                <div class="col-lg-4">
-                    <div class="d-flex align-items-center gap-2">
-                        <div class="flex-grow-1">
-                            <div class="d-flex justify-content-between small">
-                                <span>Đã làm <strong id="soCauDaLam">@Model.SoCauDaLam</strong>/@Model.SoCau câu</span>
-                                <span id="trangThaiLuu" class="text-muted"><i class="bi bi-cloud-check"></i> Tự động lưu</span>
-                            </div>
-                            <div class="progress mt-1" style="height: 6px" role="progressbar" aria-label="Tiến độ làm bài">
-                                <div id="thanhTienDo" class="progress-bar bg-success" style="width: @Model.TiLeDaLam%"></div>
-                            </div>
+            @* ===== Câu hỏi ===== *@
+            <div class="col-lg-8 col-xl-9 order-lg-1">
+                @if (Model.SoCau == 0)
+                {
+                    <div class="alert alert-danger"><i class="bi bi-exclamation-octagon me-1"></i>Đề thi không có câu hỏi nào. Vui lòng báo giảng viên @Model.TenGiaoVien.</div>
+                }
+                else
+                {
+                    <div class="d-flex flex-wrap gap-2 align-items-center justify-content-between mb-3">
+                        <div class="sp-segment flex-wrap" role="group" aria-label="Lọc câu hỏi">
+                            <button type="button" class="btn lb-loc active" data-loc="tat-ca">Tất cả <span class="text-muted">(<span data-dem="tat-ca">@Model.SoCau</span>)</span></button>
+                            <button type="button" class="btn lb-loc" data-loc="chua-lam">Chưa làm <span class="text-muted">(<span data-dem="chua-lam">@(Model.SoCau - Model.SoCauDaLam)</span>)</span></button>
+                            <button type="button" class="btn lb-loc" data-loc="danh-dau"><i class="bi bi-flag-fill text-warning"></i> Xem lại <span class="text-muted">(<span data-dem="danh-dau">0</span>)</span></button>
                         </div>
-                        <button type="button" id="btnNopBai" class="btn btn-success text-nowrap">
-                            <i class="bi bi-send-check"></i> Nộp bài
-                        </button>
+                        <div class="sp-segment" role="group" aria-label="Cách hiển thị">
+                            <button type="button" class="btn lb-che-do" data-che-do="tung-cau" title="Mỗi lần một câu"><i class="bi bi-file-earmark"></i><span class="d-none d-sm-inline ms-1">Từng câu</span></button>
+                            <button type="button" class="btn lb-che-do" data-che-do="tat-ca" title="Cuộn tất cả câu"><i class="bi bi-list-ul"></i><span class="d-none d-sm-inline ms-1">Tất cả</span></button>
+                        </div>
                     </div>
+                    <div id="lbKhongCo" class="alert alert-info d-none">Không có câu nào trong mục này.</div>
+                }
+
+                @foreach (var c in Model.CauHois)
+                {
+                    <section class="sp-card sp-question mb-3 lb-cau" id="cau-@c.ThuTu" data-cau="@c.CauHoiLanThiId" data-thu-tu="@c.ThuTu" data-loai="@c.LoaiCauHoi"
+                             aria-labelledby="tieuDeCau-@c.ThuTu">
+                        <div class="sp-card-header">
+                            <div class="d-flex align-items-center gap-2 flex-wrap">
+                                <span class="sp-q-num">@c.ThuTu</span>
+                                <h2 class="h6 mb-0 fw-semibold" id="tieuDeCau-@c.ThuTu">Câu @c.ThuTu <span class="visually-hidden">trên @Model.SoCau</span></h2>
+                                <span class="sp-badge sp-badge-done no-dot">@(c.LoaiCauHoi == 2 ? "Tự luận" : c.ChonNhieu ? "Nhiều lựa chọn" : c.DapAns.Count == 2 ? "Đúng / Sai" : "Một lựa chọn")</span>
+                                <span class="sp-badge sp-badge-upcoming no-dot">@c.Diem.ToString("0.##") điểm</span>
+                            </div>
+                            <button type="button" class="btn btn-sm btn-light lb-danh-dau text-secondary" data-cau="@c.CauHoiLanThiId" aria-pressed="false" title="Đánh dấu để xem lại">
+                                <i class="bi bi-flag"></i> <span class="d-none d-sm-inline">Xem lại</span>
+                            </button>
+                        </div>
+                        <div class="sp-card-body">
+                            <div class="sp-q-content"><partial name="_NoiDungCauHoi" model="c.NoiDung" /></div>
+
+                            @if (c.CoHinhAnh)
+                            {
+                                <img src="@Url.Action("HinhAnh", "LamBai", new { id = c.CauHoiLanThiId })" alt="Hình minh họa câu @c.ThuTu"
+                                     class="img-fluid rounded border mt-3" style="max-height: 360px" loading="lazy" />
+                            }
+
+                            @if (c.LoaiCauHoi == 2)
+                            {
+                                <label class="form-label mt-3" for="tl-@c.CauHoiLanThiId">Câu trả lời của bạn</label>
+                                <textarea id="tl-@c.CauHoiLanThiId" class="form-control lb-tu-luan" rows="8" maxlength="20000"
+                                          placeholder="Nhập câu trả lời...">@c.NoiDungTraLoi</textarea>
+                                <div class="d-flex justify-content-between small text-muted mt-1">
+                                    <span>Tự động lưu sau khi bạn ngừng nhập vài giây.</span>
+                                    <span class="lb-dem-ky-tu tabular"></span>
+                                </div>
+                            }
+                            else if (c.DapAns.Count == 0)
+                            {
+                                <div class="alert alert-warning mt-3 mb-0 py-2 small"><i class="bi bi-exclamation-triangle me-1"></i>Câu này chưa có đáp án. Hãy báo giảng viên.</div>
+                            }
+                            else
+                            {
+                                <fieldset class="mt-3">
+                                    <legend class="visually-hidden">Lựa chọn cho câu @c.ThuTu</legend>
+                                    @if (c.ChonNhieu)
+                                    {
+                                        <div class="small text-muted mb-2"><i class="bi bi-check2-square me-1"></i>Chọn tất cả đáp án đúng.</div>
+                                    }
+                                    @for (var i = 0; i < c.DapAns.Count; i++)
+                                    {
+                                        var d = c.DapAns[i];
+                                        var idInput = $"da_{d.Id}";
+                                        <div class="sp-option lb-lua-chon">
+                                            <input class="form-check-input lb-dap-an" type="@(c.ChonNhieu ? "checkbox" : "radio")"
+                                                   name="cau_@c.CauHoiLanThiId" id="@idInput" value="@d.Id" @(d.DaChon ? "checked" : "") />
+                                            <span class="letter" aria-hidden="true">@ThuTuDapAnHelper.Nhan(i)</span>
+                                            <label for="@idInput"><span class="visually-hidden">Đáp án @ThuTuDapAnHelper.Nhan(i): </span>@d.NoiDung</label>
+                                        </div>
+                                    }
+                                </fieldset>
+                            }
+                            <button type="button" class="btn btn-sm btn-link text-decoration-none px-0 mt-1 lb-bo-chon @(c.DaTraLoi ? "" : "d-none")">
+                                <i class="bi bi-eraser me-1"></i>Xóa câu trả lời
+                            </button>
+                        </div>
+                    </section>
+                }
+
+                @if (Model.SoCau > 0)
+                {
+                    @* Điều khiển: câu trước / sau, đánh dấu, nộp bài (dính đáy màn hình trên điện thoại) *@
+                    <div id="lbDieuHuong" class="sp-card sp-card-body sp-exam-footer">
+                        <button type="button" id="btnCauTruoc" class="btn btn-light"><i class="bi bi-chevron-left"></i><span class="ms-1">Câu trước</span></button>
+                        <span id="lbViTri" class="small text-muted sp-hide-sm tabular" aria-live="polite"></span>
+                        <button type="button" id="btnDanhDauCauHienTai" class="btn btn-outline-warning text-nowrap" aria-pressed="false"><i class="bi bi-flag"></i><span class="ms-1">Xem lại</span></button>
+                        <button type="button" id="btnCauSau" class="btn btn-primary"><span class="me-1">Câu sau</span><i class="bi bi-chevron-right"></i></button>
+                        <button type="button" id="btnNopBaiCuoi" class="btn btn-success text-nowrap"><i class="bi bi-send-check"></i><span class="ms-1">Nộp bài</span></button>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+
+    @* ===== Xác nhận nộp bài ===== *@
+    <div class="modal fade" id="mdNopBai" tabindex="-1" aria-labelledby="mdNopBaiTitle" aria-hidden="true" data-bs-backdrop="static">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content" style="border-radius: var(--sp-radius)">
+                <div class="modal-header">
+                    <h2 class="modal-title fs-5 fw-semibold" id="mdNopBaiTitle"><i class="bi bi-send-check text-success me-2"></i>Nộp bài thi</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="sp-summary-grid mb-3">
+                        <div class="sp-tone-gray"><strong data-tk="tong">0</strong><small>Tổng số câu</small></div>
+                        <div class="sp-tone-green"><strong data-tk="da-lam">0</strong><small>Đã trả lời</small></div>
+                        <div class="sp-tone-red"><strong data-tk="chua-lam">0</strong><small>Chưa trả lời</small></div>
+                        <div class="sp-tone-orange"><strong data-tk="danh-dau">0</strong><small>Đánh dấu xem lại</small></div>
+                    </div>
+                    <div id="nopDsChuaLam" class="small text-danger mb-2 d-none"></div>
+                    <div id="nopDsDanhDau" class="small text-warning-emphasis mb-2 d-none"></div>
+                    <div class="alert alert-warning small mb-0 d-flex gap-2">
+                        <i class="bi bi-exclamation-triangle-fill mt-1"></i>
+                        <span>Bạn có chắc muốn nộp bài? Sau khi nộp, bạn không thể thay đổi câu trả lời. Câu bỏ trống được tính 0 điểm.</span>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Hủy, làm tiếp</button>
+                    <button type="button" class="btn btn-success" id="btnXacNhanNop"><i class="bi bi-check2-circle me-1"></i>Xác nhận nộp bài</button>
                 </div>
             </div>
         </div>
     </div>
 
-    <div class="alert alert-danger py-2 small">
-        <i class="bi bi-shield-exclamation"></i>
-        <strong>Không mở hoặc chuyển sang tab, cửa sổ khác</strong> (kể cả thu nhỏ trình duyệt) trong lúc thi.
-        Vi phạm sẽ bị đình chỉ ngay và không được làm bài tiếp.
-    </div>
-
-    @if (Model.BiCatTheoGioDong)
+    @if (Model.YeuCauToanManHinh)
     {
-        <div class="alert alert-warning py-2 small">
-            <i class="bi bi-exclamation-triangle"></i>
-            Kỳ thi đóng lúc <strong>@dongLuc.ToString("HH:mm")</strong>, sớm hơn @Model.ThoiLuong phút làm bài,
-            nên bài của bạn sẽ tự nộp vào lúc đó.
+        <div id="lbToanManHinh" class="d-none">
+            <div class="sp-card text-center" style="max-width: 420px">
+                <div class="sp-card-body py-4">
+                    <span class="sp-stat-icon sp-tone-blue mb-2"><i class="bi bi-fullscreen"></i></span>
+                    <h2 class="h5 mt-2">Làm bài ở chế độ toàn màn hình</h2>
+                    <p class="small text-muted">Kỳ thi yêu cầu toàn màn hình. Mỗi lần thoát ra đều được ghi lại và báo giám thị. Đồng hồ vẫn chạy.</p>
+                    <button type="button" id="btnToanManHinh" class="btn btn-primary"><i class="bi bi-arrows-fullscreen me-1"></i>Vào toàn màn hình</button>
+                </div>
+            </div>
         </div>
     }
 
-    <div class="row g-3">
-        @* ===== Bảng câu hỏi (cột phải trên màn hình lớn) ===== *@
-        <div class="col-lg-3 order-lg-2">
-            <div class="card shadow-sm lb-bang-cau">
-                <div class="card-header bg-white py-2"><strong><i class="bi bi-grid-3x3-gap"></i> Danh sách câu</strong></div>
-                <div class="card-body py-3">
-                    <div class="d-flex flex-wrap gap-2" id="bangCau">
-                        @foreach (var c in Model.CauHois)
-                        {
-                            <button type="button" class="btn btn-sm lb-o-cau @(c.DaTraLoi ? "btn-success" : "btn-outline-secondary")"
-                                    data-cau="@c.CauHoiLanThiId" data-thu-tu="@c.ThuTu" title="Câu @c.ThuTu">
-                                @c.ThuTu
-                            </button>
-                        }
-                    </div>
-
-                    <hr class="my-3" />
-                    <div class="small text-muted">
-                        <div><span class="badge text-bg-success">&nbsp;</span> đã làm</div>
-                        <div><span class="badge text-bg-secondary">&nbsp;</span> chưa làm</div>
-                        <div><i class="bi bi-flag-fill text-warning"></i> đánh dấu xem lại</div>
-                    </div>
-                    <div class="d-grid mt-3">
-                        <button type="button" id="btnNopBaiDuoi" class="btn btn-success btn-sm">
-                            <i class="bi bi-send-check"></i> Nộp bài
-                        </button>
-                    </div>
-                </div>
+    @if (Model.GiamSatWebcam)
+    {
+        <div id="lbCamera" class="sp-card">
+            <video id="lbVideo" autoplay muted playsinline></video>
+            <div class="px-2 py-1 small">
+                <span id="lbCameraChu" class="text-muted"><i class="bi bi-camera-video"></i> Đang bật camera...</span>
+                <button type="button" id="btnBatCamera" class="btn btn-sm btn-warning w-100 mt-1 d-none">Bật lại camera</button>
             </div>
         </div>
-
-        @* ===== Câu hỏi ===== *@
-        <div class="col-lg-9 order-lg-1">
-            @if (Model.SoCau == 0)
-            {
-                <div class="alert alert-danger">
-                    <i class="bi bi-exclamation-octagon"></i> Đề thi không có câu hỏi nào. Vui lòng báo giảng viên @Model.TenGiaoVien.
-                </div>
-            }
-
-            @foreach (var c in Model.CauHois)
-            {
-                <div class="card shadow-sm mb-3 lb-cau" id="cau-@c.ThuTu" data-cau="@c.CauHoiLanThiId" data-thu-tu="@c.ThuTu" data-loai="@c.LoaiCauHoi">
-                    <div class="card-header bg-white d-flex flex-wrap align-items-center gap-2 py-2">
-                        <strong class="text-nowrap">Câu @c.ThuTu</strong>
-                        <span class="badge text-bg-light text-dark border">@CauHoiLabel.TenLoaiCauHoi(c.LoaiCauHoi)</span>
-                        <span class="small text-muted">@c.Diem.ToString("0.##") điểm</span>
-                        @if (c.ChonNhieu)
-                        {
-                            <span class="badge text-bg-warning text-dark">Chọn nhiều đáp án</span>
-                        }
-                        <button type="button" class="btn btn-sm btn-link text-decoration-none ms-auto lb-danh-dau p-0"
-                                data-cau="@c.CauHoiLanThiId" title="Đánh dấu để xem lại">
-                            <i class="bi bi-flag"></i> <span class="d-none d-sm-inline">Đánh dấu</span>
-                        </button>
-                    </div>
-                    <div class="card-body">
-                        <div style="white-space: pre-line">@c.NoiDung</div>
-
-                        @if (c.CoHinhAnh)
-                        {
-                            <img src="@Url.Action("HinhAnh", "LamBai", new { id = c.CauHoiLanThiId })"
-                                 alt="Hình minh họa câu @c.ThuTu" class="img-fluid img-thumbnail mt-2" style="max-height: 320px" />
-                        }
-
-                        @if (c.LoaiCauHoi == 2)
-                        {
-                            <textarea class="form-control mt-3 lb-tu-luan" rows="6" maxlength="20000"
-                                      placeholder="Nhập câu trả lời của bạn...">@c.NoiDungTraLoi</textarea>
-                            <div class="small text-muted mt-1">Bài làm được lưu tự động sau khi bạn ngừng nhập vài giây.</div>
-                        }
-                        else if (c.DapAns.Count == 0)
-                        {
-                            <div class="alert alert-warning mt-3 mb-0 py-2 small">
-                                <i class="bi bi-exclamation-triangle"></i> Câu này chưa có đáp án. Hãy báo giảng viên.
-                            </div>
-                        }
-                        else
-                        {
-                            <div class="mt-3">
-                                @for (var i = 0; i < c.DapAns.Count; i++)
-                                {
-                                    var d = c.DapAns[i];
-                                    var idInput = $"da_{d.Id}";
-                                    <div class="form-check lb-lua-chon rounded py-2 px-4">
-                                        <input class="form-check-input lb-dap-an" type="@(c.ChonNhieu ? "checkbox" : "radio")"
-                                               name="cau_@c.CauHoiLanThiId" id="@idInput" value="@d.Id" @(d.DaChon ? "checked" : "") />
-                                        <label class="form-check-label d-block" for="@idInput">
-                                            <strong>@ThuTuDapAnHelper.Nhan(i).</strong> @d.NoiDung
-                                        </label>
-                                    </div>
-                                }
-                            </div>
-                            <button type="button" class="btn btn-sm btn-outline-secondary mt-2 lb-bo-chon @(c.DaTraLoi ? "" : "d-none")">
-                                <i class="bi bi-eraser"></i> Bỏ chọn
-                            </button>
-                        }
-                    </div>
-                </div>
-            }
-
-            @if (Model.SoCau > 0)
-            {
-                <div class="card shadow-sm mb-3">
-                    <div class="card-body text-center">
-                        <p class="mb-2">Hãy kiểm tra lại các câu trước khi nộp. Sau khi nộp bạn không sửa được bài làm.</p>
-                        <button type="button" id="btnNopBaiCuoi" class="btn btn-success btn-lg">
-                            <i class="bi bi-send-check"></i> Nộp bài
-                        </button>
-                    </div>
-                </div>
-            }
-        </div>
-    </div>
+    }
 
     @* Form nộp bài (dùng cho cả nộp tay và tự nộp khi hết giờ) *@
     <form asp-action="NopBai" asp-route-id="@Model.LanThiId" method="post" id="frmNopBai">
@@ -199,28 +277,22 @@
 </div>
 
 <style>
-    /* Ô câu trong bảng câu hỏi */
-    .lb-o-cau { width: 42px; position: relative; }
-    .lb-o-cau.lb-dang-xem { box-shadow: 0 0 0 .2rem rgba(13,110,253,.35); }
-    .lb-o-cau.lb-co-dau-sao::after {
-        content: "\f3cb"; /* bi-flag-fill */
-        font-family: bootstrap-icons;
-        position: absolute; top: -6px; right: -4px; font-size: 10px; color: #ffc107;
+    #lbToanManHinh {
+        position: fixed; inset: 0; z-index: 1060; background: rgba(15, 23, 42, .85);
+        display: flex; align-items: center; justify-content: center; padding: 16px;
     }
-    /* Lựa chọn đáp án: cả dòng bấm được */
-    .lb-lua-chon { cursor: pointer; }
-    .lb-lua-chon:hover { background-color: #f1f6ff; }
-    .lb-lua-chon label { cursor: pointer; }
-    .lb-lua-chon:has(.form-check-input:checked) { background-color: #e7f1ff; }
-    /* Bảng câu hỏi dính theo khi cuộn trên màn hình lớn */
-    @@media (min-width: 992px) {
-        .lb-bang-cau { position: sticky; top: 9.5rem; }
+    #lbToanManHinh.d-none { display: none !important; }
+    #lbCamera { position: fixed; right: 12px; bottom: 12px; width: 168px; z-index: 1040; overflow: hidden; }
+    .lb-co-camera .sp-exam-wrap { padding-bottom: 200px; }
+    #lbCamera video { width: 100%; aspect-ratio: 4 / 3; background: #111; object-fit: cover; display: block; }
+    @@media (max-width: 767.98px) {
+        #lbCamera { width: 96px; bottom: 76px; }
+        .lb-co-camera .sp-exam-wrap { padding-bottom: 6rem; }
     }
-    #dongHo.lb-gan-het { color: #fd7e14; }
-    #dongHo.lb-sap-het { color: #dc3545; animation: lbNhay 1s infinite; }
-    @@keyframes lbNhay { 50% { opacity: .35; } }
+    .lb-cau.border-primary { box-shadow: 0 0 0 2px var(--sp-secondary); }
 </style>
 
 @section Scripts {
     <script src="~/js/lambai.js" asp-append-version="true"></script>
+    <script src="~/js/giamsat-thi.js" asp-append-version="true"></script>
 }

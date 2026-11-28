@@ -1,6 +1,8 @@
 using ClosedXML.Excel;
 using ExamOnlineSystem.Data;
 using ExamOnlineSystem.Models;
+using ExamOnlineSystem.Utility;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
@@ -8,6 +10,7 @@ using Microsoft.EntityFrameworkCore;
 namespace ExamOnlineSystem.Areas.Admin.Controllers;
 
 [Area("Admin")]
+[Authorize(Policy = Quyen.DanhMucQuanLy)]
 public class MonHocController : Controller
 {
     private readonly ApplicationDbContext _context;
@@ -132,7 +135,15 @@ public class MonHocController : Controller
         }
 
         _context.MonHocs.Remove(monHoc);
-        await _context.SaveChangesAsync();
+        try
+        {
+            await _context.SaveChangesAsync();
+        }
+        catch (DbUpdateException)
+        {
+            TempData["error"] = "Không thể xóa môn học: còn dữ liệu liên quan (lớp học phần, câu hỏi, đề thi, lịch thi...). Hãy chuyển hoặc xóa trước.";
+            return RedirectToAction("Index");
+        }
         TempData["success"] = "Xóa môn học thành công";
         return RedirectToAction("Index");
     }
