@@ -82,15 +82,10 @@ public partial class LamBaiService : ILamBaiService
             .Where(l => l.SinhVienDuThiId == duThi.Id)
             .Select(l => l.TrangThai)
             .ToListAsync();
-        if (cacLuot.Contains(QuyTacLuotThi.LanThiBiDinhChi))
+        var lyDoTuChoi = LyDoKhongDuocMoLuot(duThi, cacLuot, lichThi.SoLanThiToiDa);
+        if (lyDoTuChoi != null)
         {
-            return (false, "Bạn đã bị đình chỉ thi do vi phạm quy chế trong lúc làm bài", 0, false);
-        }
-        if (!QuyTacLuotThi.ConDuocThi(duThi.TrangThai, cacLuot.Count, false, lichThi.SoLanThiToiDa))
-        {
-            return (false, lichThi.SoLanThiToiDa > 1
-                ? $"Bạn đã dùng hết {lichThi.SoLanThiToiDa} lượt thi của kỳ thi này"
-                : "Bạn đã nộp bài cho kỳ thi này", 0, false);
+            return (false, lyDoTuChoi, 0, false);
         }
 
         // Điều kiện chỉ hỏi khi mở lượt mới (lượt đang làm dở đã qua kiểm tra này)
@@ -151,9 +146,27 @@ public partial class LamBaiService : ILamBaiService
 
         await using var transaction = await _context.Database.BeginTransactionAsync();
 
-        var lanThuCuoi = await _context.LanThis
+        // Nhiều yêu cầu bắt đầu cùng lúc đều có thể đã qua các kiểm tra ở trên. Khóa dòng dự thi để
+        // chúng xếp hàng, rồi kiểm tra lại trên dữ liệu mới nhất trước khi mở lượt.
+        await _context.SinhVienDuThis
+            .Where(d => d.Id == duThi.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(d => d.TrangThai, d => d.TrangThai));
+        await _context.Entry(duThi).ReloadAsync();
+        var luotMoiNhat = await _context.LanThis
             .Where(l => l.SinhVienDuThiId == duThi.Id)
-            .MaxAsync(l => (int?)l.LanThu) ?? 0;
+            .Select(l => new { l.Id, l.LanThu, l.TrangThai })
+            .ToListAsync();
+        var vuaMo = luotMoiNhat.Where(l => l.TrangThai == 0).MaxBy(l => l.LanThu);
+        if (vuaMo != null)
+        {
+            return (true, string.Empty, vuaMo.Id, false); // yêu cầu trùng: vào lượt vừa được mở
+        }
+        lyDoTuChoi = LyDoKhongDuocMoLuot(duThi, luotMoiNhat.Select(l => l.TrangThai).ToList(), lichThi.SoLanThiToiDa);
+        if (lyDoTuChoi != null)
+        {
+            return (false, lyDoTuChoi, 0, false);
+        }
+        var lanThuCuoi = luotMoiNhat.Select(l => l.LanThu).DefaultIfEmpty(0).Max();
 
         var lanThi = new LanThi
         {
@@ -225,8 +238,8 @@ public partial class LamBaiService : ILamBaiService
         }
         catch (DbUpdateException)
         {
-            // Gửi trùng yêu cầu bắt đầu (bấm hai lần): chỉ mục LanThu duy nhất chặn lượt thứ hai,
-            // quay về lượt đã mở thay vì báo lỗi giữa giờ thi.
+            // Lưới an toàn: nếu chỉ mục LanThu duy nhất chặn một lượt trùng thì quay về lượt đã mở
+            // thay vì báo lỗi giữa giờ thi.
             await transaction.RollbackAsync();
             _context.ChangeTracker.Clear();
             var daMo = await _context.LanThis
@@ -324,6 +337,22 @@ public partial class LamBaiService : ILamBaiService
     }
 
     public async Task<(bool Success, string Message, int SoCauDaLam)> LuuCauAsync(int sinhVienId, int lanThiId,
+        int cauHoiLanThiId, List<int> dapAnLanThiIds, string? noiDungTraLoi)
+    {
+        // Khóa lượt thi trong suốt lần lưu: hai tab / hai thiết bị gửi cùng lúc sẽ xếp hàng,
+        // không cùng thêm một dòng bài làm
+        await using var giaoDich = await _context.Database.BeginTransactionAsync();
+        if (!await KhoaLanThiAsync(lanThiId, sinhVienId))
+        {
+            return (false, "Không tìm thấy lượt thi của bạn", 0);
+        }
+        var ketQua = await LuuCauDaKhoaAsync(sinhVienId, lanThiId, cauHoiLanThiId, dapAnLanThiIds, noiDungTraLoi);
+        // Commit cả khi bị từ chối: có thể bài vừa được nộp tự động vì hết giờ
+        await giaoDich.CommitAsync();
+        return ketQua;
+    }
+
+    private async Task<(bool Success, string Message, int SoCauDaLam)> LuuCauDaKhoaAsync(int sinhVienId, int lanThiId,
         int cauHoiLanThiId, List<int> dapAnLanThiIds, string? noiDungTraLoi)
     {
         var bo = await LayLanThiAsync(sinhVienId, lanThiId);
@@ -573,6 +602,34 @@ public partial class LamBaiService : ILamBaiService
 
     // ===== Dùng chung =====
 
+    // Khóa dòng lượt thi tới hết giao dịch hiện tại (UPDATE không đổi giá trị).
+    // Trả về false nếu không có lượt thi, hoặc lượt thi không phải của sinh viên được chỉ định.
+    private async Task<bool> KhoaLanThiAsync(int lanThiId, int? sinhVienId = null)
+    {
+        var luot = _context.LanThis.Where(l => l.Id == lanThiId);
+        if (sinhVienId != null)
+        {
+            luot = luot.Where(l => l.SinhVienDuThi!.SinhVienId == sinhVienId);
+        }
+        return await luot.ExecuteUpdateAsync(s => s.SetProperty(l => l.TrangThai, l => l.TrangThai)) > 0;
+    }
+
+    // Lý do không được mở lượt mới; null = được mở
+    private static string? LyDoKhongDuocMoLuot(SinhVienDuThi duThi, List<int> trangThaiCacLuot, int soLanToiDa)
+    {
+        if (trangThaiCacLuot.Contains(QuyTacLuotThi.LanThiBiDinhChi))
+        {
+            return "Bạn đã bị đình chỉ thi do vi phạm quy chế trong lúc làm bài";
+        }
+        if (QuyTacLuotThi.ConDuocThi(duThi.TrangThai, trangThaiCacLuot.Count, false, soLanToiDa))
+        {
+            return null;
+        }
+        return soLanToiDa > 1
+            ? $"Bạn đã dùng hết {soLanToiDa} lượt thi của kỳ thi này"
+            : "Bạn đã nộp bài cho kỳ thi này";
+    }
+
     // Số lượt còn được mở thêm; bị đình chỉ thì không còn lượt nào
     private async Task<int> SoLuotConLaiAsync(SinhVienDuThi duThi, LichThi lichThi)
     {
@@ -636,6 +693,13 @@ public partial class LamBaiService : ILamBaiService
     private async Task ChamVaDongAsync(LanThi lanThi, SinhVienDuThi duThi, DeThi deThi, int trangThai, DateTime thoiDiemNop,
         string? lyDoDinhChi = null, string? nguoiDinhChi = null)
     {
+        // Khóa lượt thi trước khi đọc bài làm (cùng thứ tự khóa với LuuCauAsync để không chặn chéo nhau):
+        // câu đang lưu dở được ghi xong rồi mới chấm. Đang ở trong giao dịch của nơi gọi thì dùng chung.
+        await using var giaoDich = _context.Database.CurrentTransaction == null
+            ? await _context.Database.BeginTransactionAsync()
+            : null;
+        await KhoaLanThiAsync(lanThi.Id);
+
         var cauHois = await _context.CauHoiLanThis
             .Where(c => c.LanThiId == lanThi.Id)
             .ToListAsync();
@@ -694,6 +758,10 @@ public partial class LamBaiService : ILamBaiService
         duThi.Diem = new[] { diemLuotKhac, lanThi.Diem }.Max();
 
         await _context.SaveChangesAsync();
+        if (giaoDich != null)
+        {
+            await giaoDich.CommitAsync();
+        }
     }
 
     // Số câu đã trả lời: tự luận có nội dung, trắc nghiệm có ít nhất một đáp án được chọn
