@@ -1,0 +1,128 @@
+name: CI/CD
+
+on:
+  push:
+    branches: [main, "vi-tri/**"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Đẩy commit mới lên cùng nhánh thì hủy lượt chạy cũ (không hủy lượt đang đóng gói trên main)
+concurrency:
+  group: ci-cd-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  # Chỉ dùng cho SQL Server tạm trong lượt chạy này, không phải mật khẩu của hệ thống thật
+  CI_SQL_PASSWORD: CiOnly_Passw0rd_2026
+
+jobs:
+  build-test:
+    name: Build và kiểm tra
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: "Y"
+          MSSQL_PID: Developer
+          MSSQL_SA_PASSWORD: CiOnly_Passw0rd_2026
+        ports:
+          - 1433:1433
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P CiOnly_Passw0rd_2026 -C -b -Q 'SELECT 1'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 20
+          --health-start-period 20s
+
+    steps:
+      - name: Lấy mã nguồn
+        uses: actions/checkout@v7
+
+      - name: Cài .NET SDK theo global.json
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      # appsettings.json không có trong repository nên cấu hình đi qua biến môi trường
+      - name: Cấu hình kết nối database tạm
+        run: echo "ConnectionStrings__DefaultConnection=Server=localhost,1433;Database=ExamOnlineSystem_CI;User Id=sa;Password=${CI_SQL_PASSWORD};TrustServerCertificate=True;" >> "$GITHUB_ENV"
+
+      - name: Restore
+        run: |
+          dotnet restore ExamOnlineSystem.slnx
+          dotnet tool restore
+
+      - name: Build
+        run: dotnet build ExamOnlineSystem.slnx --configuration Release --no-restore
+
+      - name: Kiểm tra model đã có migration
+        run: >-
+          dotnet ef migrations has-pending-model-changes
+          --project ExamOnlineSystem.DataAccess --startup-project ExamOnlineSystem
+          --configuration Release --no-build
+
+      - name: Publish
+        run: dotnet publish ExamOnlineSystem/ExamOnlineSystem.csproj --configuration Release --no-build --output artifact/app
+
+      - name: Tạo script cập nhật database
+        run: >-
+          dotnet ef migrations script --idempotent --output artifact/migrate.sql
+          --project ExamOnlineSystem.DataAccess --startup-project ExamOnlineSystem
+          --configuration Release --no-build
+
+      # Chạy đúng script sẽ giao cho máy chủ, hai lần: lần hai phải chạy lại được mà không lỗi
+      - name: Chạy thử script database
+        env:
+          SQL_CONTAINER: ${{ job.services.sqlserver.id }}
+        run: |
+          sql() { docker exec -i "$SQL_CONTAINER" /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$CI_SQL_PASSWORD" -C -b -I "$@"; }
+          sql -Q "CREATE DATABASE ExamOnlineSystem_CI"
+          # Chép vào container rồi đọc bằng -i (file có BOM UTF-8, đưa qua stdin dễ lỗi cú pháp)
+          docker cp artifact/migrate.sql "$SQL_CONTAINER:/tmp/migrate.sql"
+          sql -d ExamOnlineSystem_CI -i /tmp/migrate.sql > /dev/null
+          sql -d ExamOnlineSystem_CI -i /tmp/migrate.sql > /dev/null
+
+      - name: Chạy thử ứng dụng
+        working-directory: artifact/app
+        env:
+          ASPNETCORE_ENVIRONMENT: Production
+        run: |
+          dotnet ExamOnlineSystem.dll --urls http://localhost:5000 > "$RUNNER_TEMP/app.log" 2>&1 &
+          APP_PID=$!
+          trap 'kill $APP_PID 2>/dev/null || true' EXIT
+          curl --silent --show-error --retry 30 --retry-delay 2 --retry-connrefused --output /dev/null http://localhost:5000/
+          check() {
+            code=$(curl --silent --output /dev/null --write-out '%{http_code}' "http://localhost:5000$1")
+            echo "$1 -> $code (mong đợi $2)"
+            [ "$code" = "$2" ]
+          }
+          check /Identity/Account/Login 200
+          check /css/student.css 200
+          check /Admin/Khoa 302
+          if grep -E "^(fail|crit):" "$RUNNER_TEMP/app.log"; then
+            echo "Ứng dụng ghi lỗi trong log"
+            exit 1
+          fi
+
+      - name: In log ứng dụng khi lỗi
+        if: failure()
+        run: cat "$RUNNER_TEMP/app.log" 2>/dev/null || true
+
+      # CD: gói triển khai chỉ tạo từ main, tải ở trang của lượt chạy (mục Artifacts)
+      - name: Lưu gói triển khai
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v7
+        with:
+          name: ExamOnlineSystem-${{ github.sha }}
+          path: artifact/
+          if-no-files-found: error
+          retention-days: 14
